@@ -13,6 +13,26 @@ Built for school TPs (travaux pratiques), useful for any Markdown report.
 
 ---
 
+## Preferred: let an agent drive it
+
+Open this folder in an AI coding agent, such as OpenCode. Describe the task in
+plain words, and the agent works out the steps and runs the commands:
+
+```text
+write my TP report for today's lab
+open Packet Tracer and build this topology
+open these three websites and capture each one
+```
+
+The agent reads `AGENTS.md` and `TOOLKIT.md`, then calls the `autonomous-*`
+commands and the scripts in `scripts/`. The agent decides the steps and runs
+them. The toolkit itself does not interpret a prompt.
+
+The rest of this page lists those same commands, for when you want to run them
+yourself.
+
+---
+
 ## The report pipeline
 
 ```mermaid
