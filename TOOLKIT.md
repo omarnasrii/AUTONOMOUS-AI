@@ -274,7 +274,7 @@ author, and date.
 
 ```bash
 cd ~/AUTONOMOUS_IA
-cp templates/report.md tp1-reseaux.md
+cp src/autonomous_ia/templates/report.md tp1-reseaux.md
 $EDITOR tp1-reseaux.md
 ./scripts/md2pdf tp1-reseaux.md            # writes tp1-reseaux.pdf
 ./scripts/md2pdf in.md out.pdf             # explicit output path
@@ -307,7 +307,7 @@ pandoc's own PDF output is unstyled.
 
 #### Template
 
-`templates/report.md` is a French TP skeleton. Its sections are objectif,
+`src/autonomous_ia/templates/report.md` is a French TP skeleton. Its sections are objectif,
 matériel, manipulations, résultats, difficultés, and conclusion. It starts with
 YAML front matter:
 
@@ -422,7 +422,7 @@ Requires `numpy` and `Pillow` (both installed).
 | `scripts/term2img` | Captured output to terminal-style PNG. |
 | `scripts/new-report` | Start a report from the template. |
 | `scripts/shot` | Screenshot into `figures/`. |
-| `templates/report.md` | Compte-rendu template. |
+| `src/autonomous_ia/templates/report.md` | Compte-rendu template. |
 | `exemples/` | Worked examples. |
 | `figures/` | Screenshots for reports. |
 | `.vscode/` | Editor tasks and snippets. |

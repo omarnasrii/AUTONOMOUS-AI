@@ -2,6 +2,9 @@
 
 This page builds a small report in five minutes.
 
+The preferred way is to open this repository in an AI agent and describe the
+task. The agent runs the commands below. Run them yourself when you want to.
+
 ## 1. Install
 
 The package is not on PyPI. Install it from the repository:

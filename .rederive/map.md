@@ -15,9 +15,9 @@ root problem: Automate repetitive school project tasks — writing structured la
   B. Markdown -> HTML -> WeasyPrint -> PDF (chosen) -> styled, page numbers work
   C. LibreOffice headless -> heavy, slow, brittle
 - Evidence: code only
-- Where: scripts/md2pdf::main - converts .md to styled A4 PDF
-- Where: scripts/build-report::main - runs capture.sh, dedupes figures, recompresses PNGs, builds docx/pdf
-- Where: templates/report.md::front-matter - YAML title/author/date + French TP sections
+- Where: src/autonomous_ia/report.py::main - converts .md to styled A4 PDF
+- Where: src/autonomous_ia/build_report.py::build - runs capture.sh, dedupes figures, recompresses PNGs, builds docx/pdf
+- Where: src/autonomous_ia/templates/report.md::front-matter - YAML title/author/date + French TP sections
 
 ## D2. Screenshot capture on Wayland for report figures
 - Problem: Need screenshots of app windows (Packet Tracer, MySQL Workbench, terminal output) to embed in reports. Wayland blocks global screenshot tools.
@@ -32,7 +32,7 @@ root problem: Automate repetitive school project tasks — writing structured la
   B. spectacle (chosen) -> native KDE, supports `-p` for pointer, `-r` for region
   C. flameshot only -> good for annotations, but `shot` script simpler for quick full-screen
 - Evidence: code only
-- Where: scripts/shot::main - captures to figures/fig-<timestamp>.png or named arg
+- Where: src/autonomous_ia/screenshot.py::shot - captures to figures/fig-<timestamp>.png or named arg
 - Where: TOOLKIT.md::section 4 - documents spectacle flags and Wayland env var
 
 ## D3. GUI automation on Wayland (no xdotool/wmctrl)
@@ -86,7 +86,7 @@ root problem: Automate repetitive school project tasks — writing structured la
   B. WeasyPrint (chosen) -> CSS paged media, page numbers work, styled tables/code
   C. LibreOffice headless -> slow, requires GUI session
 - Evidence: code only
-- Where: scripts/md2pdf::main - WeasyPrint first, wkhtmltopdf fallback, CSS for A4/20mm margins/page numbers
+- Where: src/autonomous_ia/report.py::main - WeasyPrint first, wkhtmltopdf fallback, CSS for A4/20mm margins/page numbers
 - Where: TOOLKIT.md::section 269-306 - documents md2pdf, pandoc, WeasyPrint vs wkhtmltopdf gotchas
 
 ## D6. Project structure enforcing source-only storage
@@ -102,5 +102,5 @@ root problem: Automate repetitive school project tasks — writing structured la
   B. build script enforcer (chosen) -> single command regenerates clean deliverables
   C. CI pipeline -> overkill for local TP folders
 - Evidence: code only
-- Where: scripts/build-report::main - dedup, recompress, build docx/pdf
+- Where: src/autonomous_ia/build_report.py::build - dedup, recompress, build docx/pdf
 - Where: TOOLKIT.md::section 430-470 - storage rules, canonical folder, measured 8x size reduction
