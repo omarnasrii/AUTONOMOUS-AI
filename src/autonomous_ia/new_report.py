@@ -31,10 +31,10 @@ def slugify(title):
 
 def _open_editor(*paths):
     if shutil.which("code"):
-        subprocess.run(["code", *paths])
+        subprocess.run(["code", *paths], check=False)
     elif shutil.which("flatpak") and subprocess.run(
         ["flatpak", "info", "com.visualstudio.code"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     ).returncode == 0:
         subprocess.Popen(
             ["flatpak", "run", "com.visualstudio.code", *paths],
@@ -42,7 +42,7 @@ def _open_editor(*paths):
         )
     else:
         for path in paths:
-            subprocess.run(["xdg-open", path], stdout=subprocess.DEVNULL,
+            subprocess.run(["xdg-open", path], check=False, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
 
 
@@ -57,8 +57,8 @@ def main(argv=None):
         sys.exit(f"already exists: {md}")
 
     template = files("autonomous_ia").joinpath("templates/report.md").read_text(encoding="utf-8")
-    text = re.sub(r'^title:.*$', lambda _: f'title: {title}', template, count=1, flags=re.M)
-    text = re.sub(r'^date:.*$', lambda _: f'date: {today}', text, count=1, flags=re.M)
+    text = re.sub(r'^title:.*$', lambda _: f'title: {title}', template, count=1, flags=re.MULTILINE)
+    text = re.sub(r'^date:.*$', lambda _: f'date: {today}', text, count=1, flags=re.MULTILINE)
     md.write_text(text, encoding="utf-8")
 
     capture.write_text(CAPTURE, encoding="utf-8")

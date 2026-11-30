@@ -36,7 +36,7 @@ def find_window_dogtail(app_name):
     root = dogtail.tree.root
     try:
         app = root.application(app_name)
-    except Exception:
+    except Exception:  # noqa: BLE001 - dogtail raises several lookup errors
         return None
     for window in app:
         if window.roleName == 'frame' or 'window' in window.roleName.lower():
@@ -77,6 +77,7 @@ def capture_fullscreen(output_path):
     subprocess.run(
         ['spectacle', '-b', '-n', '-f', '-o', output_path],
         env=env,
+        check=False,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -129,9 +130,9 @@ def shot(name, mode, app_name=None, out_dir="figures"):
     elif mode == "full":
         env = os.environ.copy()
         env['QT_QPA_PLATFORM'] = 'wayland'
-        subprocess.run(['spectacle', '-b', '-n', '-f', '-o', str(out)], env=env)
+        subprocess.run(['spectacle', '-b', '-n', '-f', '-o', str(out)], env=env, check=False)
     else:
-        subprocess.run(['flameshot', 'gui', '-p', str(out)])
+        subprocess.run(['flameshot', 'gui', '-p', str(out)], check=False)
     return out
 
 

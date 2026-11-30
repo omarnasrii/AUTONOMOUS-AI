@@ -37,5 +37,9 @@ Issues = "https://github.com/omarnasrii/autonomous-ia/issues"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
 [tool.setuptools.package-data]
 autonomous_ia = ["templates/*.md"]

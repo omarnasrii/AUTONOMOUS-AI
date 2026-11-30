@@ -1,0 +1,75 @@
+import sys
+
+from autonomous_ia import report
+
+MD = """---
+title: Test
+author: Me
+date: 2026-01-01
+---
+
+## Section
+
+Text.
+
+![Fig](fig.png)
+
+| A | B |
+|---|---|
+| 1 | 2 |
+
+{: caption="Table" }
+"""
+
+
+def _write_source(tmp_path):
+    from PIL import Image
+
+    Image.new("RGB", (4, 4), "white").save(tmp_path / "fig.png")
+    src = tmp_path / "test.md"
+    src.write_text(MD, encoding="utf-8")
+    return src
+
+
+def test_build_html_structures(tmp_path):
+    html = report.build_html(str(_write_source(tmp_path)))
+    assert "<h1 class='doctitle'>Test</h1>" in html
+    assert "<p class='docmeta'>Me — 2026-01-01</p>" in html
+    assert "<figure>" in html
+    assert "<figcaption>Fig</figcaption>" in html
+    assert "<caption>Table</caption>" in html
+
+
+def test_md2pdf_writes_pdf(tmp_path):
+    src = _write_source(tmp_path)
+    out = tmp_path / "test.pdf"
+    report.main([str(src), str(out)])
+    assert out.exists()
+    assert out.stat().st_size > 1000
+
+
+def test_main_defaults_output_next_to_input(tmp_path):
+    src = _write_source(tmp_path)
+    report.main([str(src)])
+    assert (tmp_path / "test.pdf").exists()
+
+
+def test_main_missing_file_exits(tmp_path, capsys):
+    try:
+        report.main([str(tmp_path / "absent.md")])
+    except SystemExit as exc:
+        assert "no such file" in str(exc)
+    else:
+        raise AssertionError("expected SystemExit")
+
+
+def test_module_runs_as_script(tmp_path):
+    src = _write_source(tmp_path)
+    out = tmp_path / "cli.pdf"
+    argv = sys.argv
+    sys.argv = ["md2pdf", str(src), str(out)]
+    try:
+        report.main()
+    finally:
+        sys.argv = argv
+    assert out.exists()

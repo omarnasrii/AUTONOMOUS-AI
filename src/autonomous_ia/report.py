@@ -63,7 +63,8 @@ blockquote { border-left: 3px solid #999; margin-left: 0; padding-left: 10px; co
 
 
 def build_html(src):
-    text = open(src, encoding='utf-8').read()
+    with open(src, encoding='utf-8') as f:
+        text = f.read()
     md = markdown.Markdown(
         extensions=['extra', 'tables', 'fenced_code', 'toc', 'sane_lists',
                     'attr_list', 'meta'],

@@ -13,7 +13,6 @@ import time
 import numpy as np
 from PIL import Image
 
-
 _A = '/tmp/opencode/_a.png'
 _B = '/tmp/opencode/_b.png'
 os.makedirs(os.path.dirname(_A), exist_ok=True)
@@ -24,7 +23,7 @@ def _snap(path, pointer):
     if pointer:
         args.append('-p')
     args += ['-o', path]
-    subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(args, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
 
 
@@ -43,14 +42,14 @@ def cursor_pos():
 
 def move(dx, dy):
     """Relative mouse move via ydotool."""
-    dx, dy = int(round(dx)), int(round(dy))
+    dx, dy = round(dx), round(dy)
     if dx or dy:
-        subprocess.run(['ydotool', 'mousemove', '-x', str(dx), '-y', str(dy)])
+        subprocess.run(['ydotool', 'mousemove', '-x', str(dx), '-y', str(dy)], check=False)
 
 
 def click():
     """Left click via ydotool (0xC0 = down+up)."""
-    subprocess.run(['ydotool', 'click', '0xC0'])
+    subprocess.run(['ydotool', 'click', '0xC0'], check=False)
 
 
 def goto(tx, ty, cap=120, tol=8, max_iter=25):
