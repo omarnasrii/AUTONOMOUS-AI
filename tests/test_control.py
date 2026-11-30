@@ -3,7 +3,8 @@ from PIL import Image
 from autonomous_ia import control
 
 
-def _fake_pointer(tmp_path, monkeypatch, hotspot=(10, 20), size=3):
+def _fake_pointer(tmp_path, monkeypatch, hotspot=(10, 20), size=3,
+                  color=(255, 255, 255)):
     a, b = tmp_path / "a.png", tmp_path / "b.png"
     monkeypatch.setattr(control, "_A", str(a))
     monkeypatch.setattr(control, "_B", str(b))
@@ -14,7 +15,7 @@ def _fake_pointer(tmp_path, monkeypatch, hotspot=(10, 20), size=3):
             x, y = hotspot
             for dx in range(size):
                 for dy in range(size):
-                    img.putpixel((x + dx, y + dy), (255, 255, 255))
+                    img.putpixel((x + dx, y + dy), color)
         img.save(path)
 
     monkeypatch.setattr(control, "_snap", fake_snap)
@@ -33,6 +34,20 @@ def test_cursor_pos_returns_none_when_pointer_hidden(tmp_path, monkeypatch):
         Image.new("RGB", (50, 50), "black").save(path)
 
     monkeypatch.setattr(control, "_snap", fake_snap)
+    assert control.cursor_pos() is None
+
+
+def test_cursor_pos_threshold_boundary(tmp_path, monkeypatch):
+    # Channel sum 60 is not above the threshold; 63 is.
+    _fake_pointer(tmp_path, monkeypatch, color=(20, 20, 20))
+    assert control.cursor_pos() is None
+    _fake_pointer(tmp_path, monkeypatch, color=(21, 21, 21))
+    assert control.cursor_pos() == (10, 20)
+
+
+def test_cursor_pos_ignores_small_change(tmp_path, monkeypatch):
+    # A 2x2 change is below the 6 pixel minimum.
+    _fake_pointer(tmp_path, monkeypatch, size=2)
     assert control.cursor_pos() is None
 
 

@@ -4,13 +4,13 @@ set -euo pipefail
 
 if command -v dnf >/dev/null; then
     PKG="dnf install -y"
-    DEPS="ydotool flameshot spectacle pandoc ImageMagick okular python3-pillow python3-numpy python3-markdown"
+    DEPS="ydotool flameshot spectacle pandoc ImageMagick okular python3-pillow python3-markdown"
 elif command -v apt >/dev/null; then
     PKG="apt install -y"
-    DEPS="ydotool flameshot spectacle pandoc imagemagick okular python3-pil python3-numpy python3-markdown"
+    DEPS="ydotool flameshot spectacle pandoc imagemagick okular python3-pil python3-markdown"
 elif command -v pacman >/dev/null; then
     PKG="pacman -S --noconfirm"
-    DEPS="ydotool flameshot spectacle pandoc imagemagick okular python-pillow python-numpy python-markdown"
+    DEPS="ydotool flameshot spectacle pandoc imagemagick okular python-pillow python-markdown"
 else
     echo "Unsupported distro. Install deps manually." >&2
     exit 1

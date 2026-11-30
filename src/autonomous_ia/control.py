@@ -10,14 +10,17 @@ import subprocess
 import sys
 import time
 
-import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops
 
 from .process import run
 
 _A = '/tmp/opencode/_a.png'
 _B = '/tmp/opencode/_b.png'
 os.makedirs(os.path.dirname(_A), exist_ok=True)
+
+# Sum of the three channel differences. Must stay below 255, because
+# ImageChops.add clamps 8-bit values at 255.
+THRESHOLD = 60
 
 
 def _snap(path, pointer):
@@ -33,13 +36,15 @@ def cursor_pos():
     """Return (x, y) of pointer hotspot, or None if not found."""
     _snap(_A, False)
     _snap(_B, True)
-    a = np.asarray(Image.open(_A).convert('RGB')).astype(np.int16)
-    b = np.asarray(Image.open(_B).convert('RGB')).astype(np.int16)
-    mask = np.abs(a - b).sum(axis=2) > 60
-    if int(mask.sum()) < 6:
+    with Image.open(_A) as a, Image.open(_B) as b:
+        diff = ImageChops.difference(a.convert('RGB'), b.convert('RGB'))
+    red, green, blue = diff.split()
+    total = ImageChops.add(ImageChops.add(red, green), blue)
+    mask = total.point(lambda value: 255 if value > THRESHOLD else 0)
+    if mask.histogram()[255] < 6:
         return None
-    ys, xs = np.where(mask)
-    return int(xs.min()), int(ys.min())  # arrow hotspot
+    box = mask.getbbox()
+    return (box[0], box[1]) if box else None  # arrow hotspot
 
 
 def move(dx, dy):

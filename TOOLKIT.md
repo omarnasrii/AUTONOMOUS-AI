@@ -246,7 +246,6 @@ wl-paste                 # read clipboard
 | Package | Version | Use |
 |---|---|---|
 | opencv-python-headless | 5.1.0.95 | template match, image ops |
-| numpy | 2.5.5 | arrays |
 
 `cv2.matchTemplate(..., cv2.TM_CCOEFF_NORMED)` finds a small image inside a
 screenshot. Use it to locate icons or widgets by appearance.
@@ -353,8 +352,7 @@ includes the pointer. Save the two shots in a writable temp dir.
 
 ```python
 import os, subprocess, time
-import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops
 
 os.environ['QT_QPA_PLATFORM'] = 'wayland'
 _A = '/tmp/opencode/_a.png'
@@ -370,13 +368,15 @@ def _snap(path, pointer):
 
 def cursor_pos():
     _snap(_A, False); _snap(_B, True)
-    a = np.asarray(Image.open(_A).convert('RGB')).astype(np.int16)
-    b = np.asarray(Image.open(_B).convert('RGB')).astype(np.int16)
-    mask = np.abs(a - b).sum(axis=2) > 60
-    if int(mask.sum()) < 6:
+    with Image.open(_A) as a, Image.open(_B) as b:
+        diff = ImageChops.difference(a.convert('RGB'), b.convert('RGB'))
+    red, green, blue = diff.split()
+    total = ImageChops.add(ImageChops.add(red, green), blue)
+    mask = total.point(lambda v: 255 if v > 60 else 0)   # keep 60 below 255
+    if mask.histogram()[255] < 6:
         return None
-    ys, xs = np.where(mask)
-    return int(xs.min()), int(ys.min())      # arrow hotspot
+    box = mask.getbbox()
+    return (box[0], box[1]) if box else None      # arrow hotspot
 
 def move(dx, dy):
     dx, dy = int(round(dx)), int(round(dy))
@@ -409,7 +409,7 @@ control.goto(45, 325)   # move pointer to Library icon
 control.click()
 ```
 
-Requires `numpy` and `Pillow` (both installed).
+Requires `Pillow` (installed).
 
 ## Folder layout
 

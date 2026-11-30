@@ -14,7 +14,6 @@ dependencies = [
     "markdown>=3.5",
     "weasyprint>=60",
     "pillow>=10",
-    "numpy>=1.26",
     "playwright>=1.40",
     "pyyaml>=6",
 ]
