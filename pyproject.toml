@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5"]
+dev = ["pytest>=8", "ruff>=0.5", "mkdocs>=1.5", "mkdocs-material>=9", "mkdocstrings[python]>=0.24"]
 auto = ["dogtail>=2.0"]
 
 [project.scripts]

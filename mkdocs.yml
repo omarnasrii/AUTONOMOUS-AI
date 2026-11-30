@@ -1,0 +1,46 @@
+site_name: AUTONOMOUS_IA
+site_description: Automation toolkit for school TPs on Wayland (KDE)
+site_url: https://omarnasrii.github.io/autonomous-ia/
+repo_url: https://github.com/omarnasrii/autonomous-ia
+repo_name: omarnasrii/autonomous-ia
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+    - scheme: slate
+      primary: indigo
+
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Automation Guide:
+      - Decision Order: automation/decision-order.md
+      - Packet Tracer: automation/packet-tracer.md
+      - MySQL Workbench: automation/mysql-workbench.md
+      - Terminals: automation/terminals.md
+  - Scripts Reference:
+      - new-report: scripts/new-report.md
+      - shot: scripts/shot.md
+      - md2pdf: scripts/md2pdf.md
+      - build-report: scripts/build-report.md
+      - control: scripts/control.md
+  - API Reference: reference.md
+  - Configuration: config.md
+  - Contributing: contributing.md
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            show_source: false
+            members_order: source
+
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences
+  - toc:
+      permalink: true
