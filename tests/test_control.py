@@ -38,7 +38,7 @@ def test_cursor_pos_returns_none_when_pointer_hidden(tmp_path, monkeypatch):
 
 def test_move_and_click_build_ydotool_commands(monkeypatch):
     calls = []
-    monkeypatch.setattr(control.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(control, "run", lambda cmd, **kw: calls.append(cmd))
     control.move(10, -4)
     control.click()
     assert calls[0] == ["ydotool", "mousemove", "-x", "10", "-y", "-4"]
@@ -47,7 +47,7 @@ def test_move_and_click_build_ydotool_commands(monkeypatch):
 
 def test_move_skips_zero_delta(monkeypatch):
     calls = []
-    monkeypatch.setattr(control.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(control, "run", lambda cmd, **kw: calls.append(cmd))
     control.move(0, 0)
     assert calls == []
 
@@ -74,3 +74,21 @@ def test_main_requires_two_args(monkeypatch):
         assert "usage" in str(exc)
     else:
         raise AssertionError("expected SystemExit")
+
+
+def test_check_ydotoold_warns_when_inactive(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(control.subprocess, "run",
+                        lambda *a, **k: SimpleNamespace(returncode=1))
+    control.check_ydotoold()
+    assert "not active" in capsys.readouterr().err
+
+
+def test_check_ydotoold_silent_when_active(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(control.subprocess, "run",
+                        lambda *a, **k: SimpleNamespace(returncode=0))
+    control.check_ydotoold()
+    assert capsys.readouterr().err == ""

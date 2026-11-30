@@ -5,10 +5,21 @@ Regenerate a report folder from source. Remove duplicate files.
 ## Usage
 
 ```bash
-autonomous-build-report [dir]
+autonomous-build-report [dir] [--dry-run] [--quiet | --verbose]
 ```
 
 The default directory is the current directory.
+
+## Options
+
+| Option | Effect |
+|---|---|
+| `--dry-run` | Print the steps and run nothing. |
+| `-q`, `--quiet` | Print errors only. |
+| `-v`, `--verbose` | Print each command before it runs. |
+
+If a required tool is missing, the command stops with a clear message. It
+names the tool and tells you to install it.
 
 ## Folder convention
 

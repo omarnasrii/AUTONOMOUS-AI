@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from .config import Config
+from .process import run
 
 try:
     import dogtail.tree
@@ -76,10 +77,9 @@ def capture_fullscreen(output_path):
     """Capture full screen using spectacle."""
     env = os.environ.copy()
     env['QT_QPA_PLATFORM'] = 'wayland'
-    subprocess.run(
+    run(
         ['spectacle', '-b', '-n', '-f', '-o', output_path],
         env=env,
-        check=False,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -132,9 +132,9 @@ def shot(name, mode, app_name=None, out_dir="figures"):
     elif mode == "full":
         env = os.environ.copy()
         env['QT_QPA_PLATFORM'] = 'wayland'
-        subprocess.run(['spectacle', '-b', '-n', '-f', '-o', str(out)], env=env, check=False)
+        run(['spectacle', '-b', '-n', '-f', '-o', str(out)], env=env)
     else:
-        subprocess.run(['flameshot', 'gui', '-p', str(out)], check=False)
+        run(['flameshot', 'gui', '-p', str(out)])
     return out
 
 

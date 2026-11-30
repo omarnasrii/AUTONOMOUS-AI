@@ -25,7 +25,7 @@ builder. It reads the same `mkdocs.yml`, so both commands build the same site:
 
 ```bash
 mkdocs build --strict   # primary
-zensical build --strict # fallback
+zensical build --strict --clean # fallback (--clean avoids a stale cache)
 ```
 
 Install it with `pip install ".[dev]"`. Zensical does not provide `gh-deploy`.

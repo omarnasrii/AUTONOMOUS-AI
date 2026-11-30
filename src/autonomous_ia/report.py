@@ -10,11 +10,12 @@ Relative image paths resolve against the input file's folder.
 """
 import os
 import re
-import subprocess
 import sys
 import tempfile
 
 import markdown
+
+from .process import run
 
 CSS = """
 @page {
@@ -120,8 +121,8 @@ def convert(src, out):
     with open(tmp, 'w', encoding='utf-8') as f:
         f.write(doc)
     try:
-        subprocess.run(['wkhtmltopdf', '--enable-local-file-access', '--quiet',
-                        tmp, out], check=True)
+        run(['wkhtmltopdf', '--enable-local-file-access', '--quiet',
+             tmp, out], check=True)
     finally:
         os.unlink(tmp)
     return "wkhtmltopdf"

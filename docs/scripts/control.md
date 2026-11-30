@@ -36,7 +36,8 @@ The function stops after `max_iter` iterations.
 
 - Each step needs two screenshots. A large move is slow.
 - The hotspot is the top-left corner of the pointer difference.
-- `ydotoold` must run.
+- `ydotoold` must run. The command prints a warning when the service is not
+  active.
 
 ## Legacy wrapper
 

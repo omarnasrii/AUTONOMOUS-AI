@@ -13,6 +13,8 @@ import time
 import numpy as np
 from PIL import Image
 
+from .process import run
+
 _A = '/tmp/opencode/_a.png'
 _B = '/tmp/opencode/_b.png'
 os.makedirs(os.path.dirname(_A), exist_ok=True)
@@ -23,7 +25,7 @@ def _snap(path, pointer):
     if pointer:
         args.append('-p')
     args += ['-o', path]
-    subprocess.run(args, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
 
 
@@ -44,12 +46,12 @@ def move(dx, dy):
     """Relative mouse move via ydotool."""
     dx, dy = round(dx), round(dy)
     if dx or dy:
-        subprocess.run(['ydotool', 'mousemove', '-x', str(dx), '-y', str(dy)], check=False)
+        run(['ydotool', 'mousemove', '-x', str(dx), '-y', str(dy)])
 
 
 def click():
     """Left click via ydotool (0xC0 = down+up)."""
-    subprocess.run(['ydotool', 'click', '0xC0'], check=False)
+    run(['ydotool', 'click', '0xC0'])
 
 
 def goto(tx, ty, cap=120, tol=8, max_iter=25):
@@ -70,10 +72,25 @@ def goto(tx, ty, cap=120, tol=8, max_iter=25):
     return pos
 
 
+def check_ydotoold():
+    """Warn when the ydotoold user service is not active."""
+    try:
+        active = subprocess.run(
+            ["systemctl", "--user", "is-active", "--quiet", "ydotool"],
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ).returncode == 0
+    except FileNotFoundError:
+        active = False
+    if not active:
+        print("warning: ydotoold is not active. Run: "
+              "systemctl --user enable --now ydotool", file=sys.stderr)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 2:
         sys.exit("usage: control.py <x> <y>")
+    check_ydotoold()
     x, y = int(argv[0]), int(argv[1])
     print(f"Moving to ({x}, {y})...")
     final = goto(x, y)

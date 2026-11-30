@@ -3,7 +3,7 @@ from autonomous_ia import screenshot
 
 def test_shot_full_uses_spectacle(tmp_path, monkeypatch):
     calls = []
-    monkeypatch.setattr(screenshot.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(screenshot, "run", lambda cmd, **kw: calls.append(cmd))
     out = screenshot.shot("fig1", "full", out_dir=tmp_path)
     assert out == tmp_path / "fig1.png"
     assert calls[0][0] == "spectacle"
@@ -12,13 +12,13 @@ def test_shot_full_uses_spectacle(tmp_path, monkeypatch):
 
 def test_shot_interactive_uses_flameshot(tmp_path, monkeypatch):
     calls = []
-    monkeypatch.setattr(screenshot.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(screenshot, "run", lambda cmd, **kw: calls.append(cmd))
     screenshot.shot("fig2", "interactive", out_dir=tmp_path)
     assert calls[0][:2] == ["flameshot", "gui"]
 
 
 def test_shot_defaults_to_timestamp_name(tmp_path, monkeypatch):
-    monkeypatch.setattr(screenshot.subprocess, "run", lambda cmd, **kw: None)
+    monkeypatch.setattr(screenshot, "run", lambda cmd, **kw: None)
     out = screenshot.shot(None, "full", out_dir=tmp_path)
     assert out.parent == tmp_path
     assert out.name.startswith("fig-") and out.suffix == ".png"

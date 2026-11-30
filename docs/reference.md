@@ -57,3 +57,10 @@ The package exposes its logic as importable functions. The console commands in
       members:
         - Config
         - config_path
+
+## Process helpers
+
+::: autonomous_ia.process
+    options:
+      members:
+        - run
