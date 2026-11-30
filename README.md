@@ -56,42 +56,20 @@ Two ways to build:
 ## Quick start
 
 ```bash
-# 1. Install (the package is not on PyPI)
+# The package is not on PyPI.
 pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI
 
-# 2. Create a report from the template
-autonomous-new-report "TP 1"
-#    -> tp-1-<date>.md  and  tp-1-<date>-capture.sh
-
-# 3. Edit the Markdown, then capture figures
-autonomous-shot figure1               # select a region (flameshot)
-autonomous-shot --full figure2        # whole screen (spectacle)
-autonomous-shot --auto konsole fig3   # crop to a window (AT-SPI)
-
-# 4. Build the PDF
-autonomous-md2pdf tp-1-<date>.md
+autonomous-new-report "TP 1"      # creates tp-1-<date>.md
+autonomous-shot figure1           # capture a figure into figures/
+autonomous-md2pdf tp-1-<date>.md  # build tp-1-<date>.pdf
 ```
 
-The PDF gets page numbers. The toolkit numbers headings, figures, and tables
+The PDF has page numbers. Headings, figures, and tables are numbered
 automatically.
 
-### Report folder (build-report)
-
-```
-my-report/
-├── rapport.md     report source (required)
-├── capture.sh     optional: regenerates figures/
-└── figures/       generated, never edited by hand
-```
-
-```bash
-autonomous-build-report .            # build everything
-autonomous-build-report . --dry-run  # show the steps, change nothing
-autonomous-build-report . -v         # print each command
-```
-
-It runs `capture.sh`, removes exact-duplicate figures, recompresses PNGs, then
-writes `rapport.pdf` and `rapport.docx`.
+For the full walkthrough and the report-folder convention (`rapport.md` and
+`capture.sh`), read the
+[Quickstart](https://omarnasrii.github.io/AUTONOMOUS-AI/quickstart/).
 
 ---
 

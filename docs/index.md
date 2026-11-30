@@ -8,15 +8,13 @@ The toolkit does three jobs:
 - Capture screenshots for the report.
 - Drive GUI apps (Packet Tracer, MySQL Workbench, terminals) on Wayland.
 
-## Install
+## Start here
 
-The package is not on PyPI. Install it from the repository:
+The preferred way is to open this repository in an AI agent and describe the
+task. The agent runs the commands below.
 
-```bash
-pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI
-```
-
-Run `./install.sh` to install system packages and the Python package together.
+- [Quickstart](quickstart.md) — install the toolkit and build your first report.
+- [Automation guide](automation/decision-order.md) — drive a GUI app on Wayland.
 
 ## Commands
 
@@ -27,9 +25,6 @@ Run `./install.sh` to install system packages and the Python package together.
 | `autonomous-md2pdf report.md` | Build a styled A4 PDF. |
 | `autonomous-build-report .` | Regenerate figures and build PDF and DOCX. |
 | `autonomous-control X Y` | Move the pointer and click. |
-
-Start with the [Quickstart](quickstart.md). Read the
-[Automation Guide](automation/decision-order.md) to automate a GUI app.
 
 ## Requirements
 
