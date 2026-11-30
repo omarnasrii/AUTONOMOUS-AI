@@ -31,6 +31,20 @@ zensical build --strict --clean # fallback (--clean avoids a stale cache)
 Install it with `pip install ".[dev]"`. Zensical does not provide `gh-deploy`.
 Deploy the `site/` directory with the CI workflow instead.
 
+## Release
+
+1. Set the version in `pyproject.toml`.
+2. Commit the change on `main`.
+3. `git tag vX.Y.Z`
+4. `git push origin vX.Y.Z`
+
+The `Release` workflow builds the packages, publishes them to PyPI with
+Trusted Publishing, and creates a GitHub Release. No token is stored.
+
+PyPI must trust this repository once. Add a pending publisher for the project
+`autonomous-ia` with the repository `omarnasrii/AUTONOMOUS-AI`, the workflow
+`release.yml`, and the environment `pypi`.
+
 ## Repository layout
 
 ```
