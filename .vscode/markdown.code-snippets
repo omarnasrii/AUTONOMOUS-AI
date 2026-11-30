@@ -1,0 +1,48 @@
+{
+  "TP section": {
+    "prefix": "tp-section",
+    "body": [
+      "## ${1:1}. ${2:Titre}",
+      "",
+      "${3:Description.}",
+      ""
+    ],
+    "description": "New numbered report section"
+  },
+  "TP figure": {
+    "prefix": "tp-fig",
+    "body": [
+      "![${1:Capture}](figures/${2:figure1.png})",
+      "",
+      "*Figure ${3:1} — ${4:description}.*",
+      ""
+    ],
+    "description": "Figure with caption, saved in figures/"
+  },
+  "TP code + output": {
+    "prefix": "tp-code",
+    "body": [
+      "```bash",
+      "${1:commande}",
+      "```",
+      "",
+      "Résultat :",
+      "",
+      "```text",
+      "${2:sortie}",
+      "```",
+      ""
+    ],
+    "description": "Command and its output"
+  },
+  "TP table": {
+    "prefix": "tp-table",
+    "body": [
+      "| ${1:Colonne 1} | ${2:Colonne 2} |",
+      "|---|---|",
+      "| ${3:} | ${4:} |",
+      ""
+    ],
+    "description": "Two-column table"
+  }
+}

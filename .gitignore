@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Build output
+dist/
+build/
+
+# Generated report artifacts
+figures/
+*.pdf
+*.docx
+
+# OS
+.DS_Store

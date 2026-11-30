@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# term2img - render captured text output as a terminal-style PNG.
+# Usage: term2img <input.txt> <output.png> ["command label"]
+set -euo pipefail
+
+in="${1:?usage: term2img input.txt output.png [label]}"
+out="${2:?usage: term2img input.txt output.png [label]}"
+label="${3:-\$}"
+width="${WIDTH:-900}"
+
+[ -f "$in" ] || { echo "term2img: no such file: $in" >&2; exit 1; }
+
+tmp="$(mktemp --suffix=.html)"
+trap 'rm -f "$tmp"' EXIT
+
+python3 - "$in" "$label" > "$tmp" << 'PY'
+import html, sys
+text = open(sys.argv[1], encoding='utf-8').read()
+label = sys.argv[2]
+print("""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
+body{margin:0;background:#0d1117;font-family:'DejaVu Sans Mono',monospace;}
+.bar{background:#161b22;color:#8b949e;padding:6px 12px;font-size:13px;
+     border-bottom:1px solid #30363d;}
+pre{margin:0;padding:14px 16px;color:#c9d1d9;font-size:14px;line-height:1.45;
+    white-space:pre-wrap;word-wrap:break-word;}
+</style></head><body><div class='bar'>""" + html.escape(label) +
+      """</div><pre>""" + html.escape(text) + "</pre></body></html>")
+PY
+
+wkhtmltoimage --quiet --width "$width" "$tmp" "$out"
+# lossless recompress: wkhtmltoimage writes poorly-compressed PNGs (~20x larger)
+magick mogrify -strip -define png:compression-level=9 "$out"
+echo "wrote $out"

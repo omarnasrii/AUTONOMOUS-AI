@@ -1,0 +1,32 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build PDF",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/md2pdf '${file}' '${fileDirname}/${fileBasenameNoExtension}.pdf'",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "Build and open PDF",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/md2pdf '${file}' '${fileDirname}/${fileBasenameNoExtension}.pdf' && xdg-open '${fileDirname}/${fileBasenameNoExtension}.pdf'",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "New report",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/new-report",
+      "problemMatcher": []
+    },
+    {
+      "label": "Screenshot to figures/",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/shot",
+      "problemMatcher": []
+    }
+  ]
+}
