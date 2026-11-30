@@ -1,3 +1,6 @@
+# Built with MkDocs (Material). Zensical is the fallback builder:
+# it reads this same file, so `mkdocs build` and `zensical build` both work.
+# Material for MkDocs reaches end of life in May 2027. Switch when ready.
 site_name: AUTONOMOUS_IA
 site_description: Automation toolkit for school TPs on Wayland (KDE)
 site_url: https://omarnasrii.github.io/autonomous-ia/

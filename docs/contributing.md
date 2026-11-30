@@ -18,6 +18,19 @@ ruff check src tests
 mkdocs build --strict
 ```
 
+## Documentation fallback
+
+Material for MkDocs reaches end of life in May 2027. Zensical is the fallback
+builder. It reads the same `mkdocs.yml`, so both commands build the same site:
+
+```bash
+mkdocs build --strict   # primary
+zensical build --strict # fallback
+```
+
+Install it with `pip install ".[dev]"`. Zensical does not provide `gh-deploy`.
+Deploy the `site/` directory with the CI workflow instead.
+
 ## Repository layout
 
 ```

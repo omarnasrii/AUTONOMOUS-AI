@@ -1,0 +1,8 @@
+# Copy this file to ~/.config/autonomous-ia/config.yaml
+
+# Output directory for screenshots. Default: figures
+figures_dir: "figures"
+
+# Editor for new-report. The command uses the first editor it finds on PATH.
+# Default: code
+editor: "code"

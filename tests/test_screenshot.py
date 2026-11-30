@@ -57,6 +57,21 @@ def test_main_defaults_to_interactive(tmp_path, monkeypatch):
     assert seen["mode"] == "interactive"
 
 
+def test_main_uses_config_figures_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    cfg = tmp_path / "autonomous-ia" / "config.yaml"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("figures_dir: shots\n", encoding="utf-8")
+
+    seen = {}
+    monkeypatch.setattr(
+        screenshot, "shot",
+        lambda name, mode, app_name, out_dir: seen.update(out_dir=out_dir),
+    )
+    screenshot.main([])
+    assert seen["out_dir"] == "shots"
+
+
 def test_find_window_without_backends(monkeypatch):
     monkeypatch.setattr(screenshot, "DOGTAIL", False)
     monkeypatch.setattr(screenshot, "PYATSPI", False)

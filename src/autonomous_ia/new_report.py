@@ -11,6 +11,8 @@ from datetime import date
 from importlib.resources import files
 from pathlib import Path
 
+from .config import Config
+
 CAPTURE = """#!/usr/bin/env bash
 # capture.sh - regenerate all figures for this report.
 # Usage: ./capture.sh
@@ -30,8 +32,9 @@ def slugify(title):
 
 
 def _open_editor(*paths):
-    if shutil.which("code"):
-        subprocess.run(["code", *paths], check=False)
+    editor = Config.load().editor
+    if editor and shutil.which(editor):
+        subprocess.run([editor, *paths], check=False)
     elif shutil.which("flatpak") and subprocess.run(
         ["flatpak", "info", "com.visualstudio.code"],
         check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

@@ -16,10 +16,11 @@ dependencies = [
     "pillow>=10",
     "numpy>=1.26",
     "playwright>=1.40",
+    "pyyaml>=6",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "mkdocs>=1.5", "mkdocs-material>=9", "mkdocstrings[python]>=0.24"]
+dev = ["pytest>=8", "ruff>=0.5", "mkdocs>=1.5", "mkdocs-material>=9", "mkdocstrings[python]>=0.24", "zensical>=0.1"]
 auto = ["dogtail>=2.0"]
 
 [project.scripts]

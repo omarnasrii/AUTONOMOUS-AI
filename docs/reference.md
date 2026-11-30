@@ -49,3 +49,11 @@ The package exposes its logic as importable functions. The console commands in
       members:
         - slugify
         - main
+
+## Configuration
+
+::: autonomous_ia.config
+    options:
+      members:
+        - Config
+        - config_path

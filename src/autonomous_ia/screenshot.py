@@ -13,6 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from .config import Config
+
 try:
     import dogtail.tree
     DOGTAIL = True
@@ -141,11 +143,12 @@ def main(argv=None):
     parser.add_argument("name", nargs="?", help="output file stem (default: fig-<timestamp>)")
     parser.add_argument("--full", action="store_true", help="full screen (spectacle)")
     parser.add_argument("--auto", metavar="APP", help="crop to an app window via AT-SPI")
-    parser.add_argument("--dir", default="figures", help="output directory")
+    parser.add_argument("--dir", default=None,
+                        help="output directory (default: config figures_dir)")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
     mode = "auto" if args.auto else "full" if args.full else "interactive"
-    shot(args.name, mode, args.auto, args.dir)
+    shot(args.name, mode, args.auto, args.dir or Config.load().figures_dir)
 
 
 if __name__ == '__main__':
