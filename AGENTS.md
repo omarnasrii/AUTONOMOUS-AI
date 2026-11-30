@@ -18,8 +18,6 @@ This file is read automatically when OpenCode starts in this directory.
 
 3. **scripts/app-automation-guide.md** — Per-app strategies (Packet Tracer, MySQL Workbench, terminals, browsers, VS Code, LibreOffice)
 
-4. **.rederive/map.md** — Decision map from rederive session (6 core decisions)
-
 ## Project Purpose
 
 Automation toolkit for school TPs (travaux pratiques):
