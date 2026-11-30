@@ -1,75 +1,238 @@
 # AUTONOMOUS_IA
 
-Automation toolkit for school TPs on Wayland (KDE): lab reports, screenshots, and GUI automation.
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/omarnasrii/AUTONOMOUS-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/omarnasrii/AUTONOMOUS-AI/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-online-brightgreen.svg)](https://omarnasrii.github.io/AUTONOMOUS-AI/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Turn Markdown notes and screenshots into a styled A4 PDF report. Drive GUI apps
-(Cisco Packet Tracer, MySQL Workbench, terminals) on Wayland. Keep the repo clean:
-figures are regenerated, duplicates removed, PNGs recompressed.
+Turn Markdown notes and screenshots into a styled A4 lab report. Drive GUI apps
+on KDE Wayland. Keep the folder clean: figures are regenerated, duplicates are
+removed, PNGs are recompressed.
+
+Built for school TPs (travaux pratiques), useful for any Markdown report.
+
+---
+
+## The report pipeline
+
+```mermaid
+flowchart LR
+    A["autonomous-new-report<br/>.md + capture.sh"] --> B["Edit Markdown"]
+    B --> C["autonomous-shot<br/>figures/*.png"]
+    C --> D["autonomous-md2pdf<br/>report.pdf"]
+    B --> E["autonomous-build-report<br/>capture, dedupe, recompress"]
+    E --> F["rapport.pdf<br/>rapport.docx"]
+```
+
+Two ways to build:
+
+| Path | When |
+|---|---|
+| `new-report` → `shot` → `md2pdf` | Small report, one Markdown file. |
+| `build-report` | Report folder with `rapport.md` and a `capture.sh` that regenerates all figures. |
+
+---
+
+## Quick start
+
+```bash
+# 1. Install (the package is not on PyPI)
+pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI
+
+# 2. Create a report from the template
+autonomous-new-report "TP 1"
+#    -> tp-1-<date>.md  and  tp-1-<date>-capture.sh
+
+# 3. Edit the Markdown, then capture figures
+autonomous-shot figure1               # select a region (flameshot)
+autonomous-shot --full figure2        # whole screen (spectacle)
+autonomous-shot --auto konsole fig3   # crop to a window (AT-SPI)
+
+# 4. Build the PDF
+autonomous-md2pdf tp-1-<date>.md
+```
+
+The PDF gets page numbers. The toolkit numbers headings, figures, and tables
+automatically.
+
+### Report folder (build-report)
+
+```
+my-report/
+├── rapport.md     report source (required)
+├── capture.sh     optional: regenerates figures/
+└── figures/       generated, never edited by hand
+```
+
+```bash
+autonomous-build-report .            # build everything
+autonomous-build-report . --dry-run  # show the steps, change nothing
+autonomous-build-report . -v         # print each command
+```
+
+It runs `capture.sh`, removes exact-duplicate figures, recompresses PNGs, then
+writes `rapport.pdf` and `rapport.docx`.
+
+---
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `autonomous-new-report "Title"` | Create `.md` and `capture.sh` from the template, then open the editor. |
+| `autonomous-shot [name]` | Interactive region capture into `figures/`. |
+| `autonomous-shot --full [name]` | Full-screen capture. |
+| `autonomous-shot --auto <app> [name]` | Find the app window via AT-SPI, capture, crop. |
+| `autonomous-md2pdf in.md [out.pdf]` | Styled A4 PDF. Default output is `in.pdf`. |
+| `autonomous-build-report [dir]` | Figures, dedupe, recompress, PDF and DOCX. |
+| `autonomous-control <x> <y>` | Move the pointer to `(x, y)` and click. |
+
+The legacy wrappers in `scripts/` call the same code. `scripts/code2img` and
+`scripts/term2img` render code and terminal output as PNG figures.
+
+### Figures in the report
+
+```markdown
+![Capture d'écran](figures/figure1.png)
+```
+
+The caption comes from the alt text. For a table caption, leave a **blank line**
+before the marker:
+
+```markdown
+| A | B |
+|---|---|
+| 1 | 2 |
+
+{: caption="Résultats des tests" }
+```
+
+---
+
+## Automating a GUI app on Wayland
+
+Try the tools in this order. Stop at the first one that works.
+
+```mermaid
+flowchart TD
+    Q{"D-Bus, CLI, or script API?"} -->|yes| A["Use it (fastest, stable)"]
+    Q -->|no| Q2{"Accessibility tree?"}
+    Q2 -->|yes| B["AT-SPI: dogtail / pyatspi"]
+    Q2 -->|no| Q3{"Web or Electron?"}
+    Q3 -->|yes| C["Playwright over CDP"]
+    Q3 -->|no| D["ydotool + control (slowest)"]
+```
+
+| App | Best path |
+|---|---|
+| Packet Tracer | Playwright with `--remote-debugging-port=9222` |
+| MySQL Workbench | AT-SPI, launch with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` |
+| Terminals | `wtype` keystrokes, or AT-SPI for menus |
+| Browsers, VS Code | Playwright |
+| LibreOffice | UNO API |
+| Anything else | `control.py` (pixel feedback loop) |
+
+Full guides: [docs/automation](https://omarnasrii.github.io/AUTONOMOUS-AI/automation/decision-order/).
+
+---
 
 ## Install
 
-The package is not on PyPI. Install it from this repository:
+### System packages (Fedora)
 
 ```bash
-pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI
-# or
-pip install --user git+https://github.com/omarnasrii/AUTONOMOUS-AI
+sudo dnf install ydotool flameshot spectacle pandoc ImageMagick okular
 ```
 
-System dependencies (screenshots, PDF, images):
+For `shot --auto` on Qt apps, also install the accessibility helpers:
 
 ```bash
-sudo dnf install ydotool flameshot spectacle pandoc ImageMagick okular   # Fedora
+sudo dnf install python3-pyatspi
+pip install "autonomous-ia[auto] @ git+https://github.com/omarnasrii/AUTONOMOUS-AI"
 ```
 
-Run `./install.sh` to install system packages and the Python package together.
+`install.sh` does the system packages and the Python package in one step.
 
-## Quickstart (5 minutes)
+### One-time setup
 
 ```bash
-autonomous-new-report "TP 1"        # create report.md + capture.sh from template
-# edit the report, then capture figures:
-autonomous-shot figure1             # interactive region (flameshot)
-autonomous-shot --full figure2      # full screen (spectacle)
-autonomous-shot --auto konsole fig3 # crop to an app window (AT-SPI)
-autonomous-md2pdf report.md         # build report.pdf
+# ydotool service (needed by autonomous-control)
+systemctl --user enable --now ydotool
+
+# Make Qt apps visible to AT-SPI, for the whole session
+mkdir -p ~/.config/environment.d
+echo 'QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1' > ~/.config/environment.d/a11y.conf
 ```
 
-For a report folder with `rapport.md` and `capture.sh`:
+Log out and back in after the accessibility change.
+
+---
+
+## Configuration
+
+Optional. The toolkit uses defaults when the file is absent.
+
+`~/.config/autonomous-ia/config.yaml`:
+
+```yaml
+figures_dir: "figures"   # screenshot output directory
+editor: "code"           # editor for new-report
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `X: command not found` | Install the named system package. The message tells you which tool. |
+| A Qt app is not in the AT-SPI tree | Restart it with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`. |
+| `ydotool` click does nothing | Start the service: `systemctl --user enable --now ydotool`. The command warns when it is inactive. |
+| The table caption is missing | Leave a blank line before `{: caption="..." }`. |
+| The PDF has no page numbers | Install WeasyPrint (`pip install weasyprint`). The fallback, wkhtmltopdf, has none. |
+| The window position changes between clicks | Maximize it first, or find the window again before each click. |
+| The DOCX or PDF is not produced | Install `pandoc` and `ImageMagick`. |
+
+---
+
+## Project layout
+
+```
+src/autonomous_ia/
+├── report.py        Markdown -> PDF (WeasyPrint, wkhtmltopdf fallback)
+├── screenshot.py    flameshot, spectacle, AT-SPI crop
+├── control.py       pointer control via ydotool + feedback
+├── new_report.py    report template
+├── build_report.py  report folder build
+├── config.py        optional user config
+├── process.py       clear errors for external tools
+├── cli.py           console entry points
+└── templates/       report template (package data)
+scripts/             legacy wrappers, code2img, term2img, guides
+tests/               unit tests
+docs/                documentation site
+```
+
+## Development
 
 ```bash
-autonomous-build-report .           # run capture.sh, dedupe, recompress, build PDF + DOCX
+git clone https://github.com/omarnasrii/AUTONOMOUS-AI
+cd AUTONOMOUS-AI
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+pytest -v
+ruff check src tests
+mkdocs build --strict
 ```
 
-## Features
+## Documentation
 
-- `autonomous-md2pdf` — Markdown to A4 PDF with auto-numbered figures, tables, headings, and page numbers.
-- `autonomous-new-report` — start a report from a template.
-- `autonomous-shot` — interactive, full-screen, or AT-SPI window-cropped screenshots.
-- `autonomous-build-report` — regenerate figures, remove exact duplicates, recompress PNGs, build PDF and DOCX.
-- `autonomous-control` — pointer control via ydotool with screenshot feedback (no absolute mouse on Wayland).
-
-Legacy wrappers stay in `scripts/` and call the same code.
-
-## Automation on Wayland
-
-See `TOOLKIT.md` and `scripts/app-automation-guide.md`. Decision order:
-
-1. D-Bus / CLI / app API
-2. AT-SPI (dogtail / pyatspi)
-3. Playwright (CDP) for web and Electron
-4. ydotool + `control.py` as the pixel fallback
-
-## Requirements
-
-- Python 3.10 or newer.
-- Wayland session with KDE (spectacle, flameshot, ydotool).
-- `pandoc` and `ImageMagick` for DOCX output and PNG recompression.
-- `wdogtail` and `python3-pyatspi` for `shot --auto` (Fedora names).
+- [Quickstart](https://omarnasrii.github.io/AUTONOMOUS-AI/quickstart/)
+- [Automation guide](https://omarnasrii.github.io/AUTONOMOUS-AI/automation/decision-order/)
+- [Command reference](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/new-report/)
+- [API reference](https://omarnasrii.github.io/AUTONOMOUS-AI/reference/)
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).
