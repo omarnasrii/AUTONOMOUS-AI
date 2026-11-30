@@ -208,18 +208,7 @@ These are prerequisites for everything else.
 
 ---
 
-## Stage 4 — GNOME Wayland (1–2 days)
-
-| Task | Detail |
-|---|---|
-| **GNOME screenshot** | `gnome-screenshot` (full/region/cursor) where available. Fall back to portal. |
-| **GNOME pointer** | `ydotool` (via uinput). |
-| **Portal** | Only as last Wayland fallback. Implement with `jeepney`: subscribe to `Request.Response`, compute request path, handle codes 0/1/2, percent-decode URI. Add timeout. |
-| **CI** | If feasible: headless Mutter via `dogtail/hermetic/mutter.py`, or skip. |
-
----
-
-## Stage 5 — KDE Wayland (port existing code) (1 day)
+## Stage 4 — KDE Wayland (port existing code) (1 day)
 
 | Task | Detail |
 |---|---|
@@ -230,7 +219,7 @@ These are prerequisites for everything else.
 
 ---
 
-## Stage 6 — Restructure, docs, doctor polish (1–2 days)
+## Stage 5 — Restructure, docs, doctor polish (1–2 days)
 
 | Task | Detail |
 |---|---|
@@ -246,7 +235,7 @@ These are prerequisites for everything else.
 
 ## Acceptance criteria
 
-1. On GNOME Wayland, `autonomous-shot --full` works with no KDE tools installed.
+1. On sway (headless CI), `autonomous-shot --full` works with no KDE tools installed.
 2. On X11, `autonomous-shot --full` and `autonomous-control` work through `xdotool` and `ImageGrab`.
 3. `autonomous-doctor` names the backend in use and the tools that are missing.
 4. `autonomous-control` raises `PointerError` and exits non-zero when `goto` does not converge; it never clicks.
@@ -256,8 +245,8 @@ These are prerequisites for everything else.
 8. `autonomous-doctor --json` is machine-readable for agents.
 9. No input action after failed positioning.
 10. No files written outside `cwd` and `$XDG_RUNTIME_DIR`.
-11. HiDPI crop test passes (on GNOME or sway where a compositor is available).
-12. Multi-monitor origin test passes (on KDE or sway).
+11. HiDPI crop test passes on sway.
+12. Multi-monitor origin test passes on KDE or sway.
 
 ---
 
@@ -265,16 +254,13 @@ These are prerequisites for everything else.
 
 | Risk | Mitigation |
 |---|---|
-| Portal is async, result is a D-Bus signal | Subscribe to `Request.Response` before the call. Use `jeepney`. Handle codes 0/1/2. Percent-decode the URI. Add timeout. |
 | No standard Wayland pointer position | Gate xdotool on session. Add KWin script (`workspace.cursorPos`) and `hyprctl cursorpos` providers. Keep diff loop as last resort. |
-| `mss` can't capture native Wayland | Removed from plan. Use Pillow `ImageGrab` on X11 only. Guard on session. |
-| Xvfb can't test Wayland | Use `WLR_BACKENDS=headless sway` for wlroots. `dogtail/hermetic/mutter.py` for GNOME if feasible. |
+| Xvfb can't test Wayland | Use `WLR_BACKENDS=headless sway` for wlroots. |
 | Feedback loop needs real screen | Harden the diff loop (M7). Simulator in tests gets noise, cursor shapes, acceleration, clock noise. Add manual calibration checklist. |
 | HiDPI / fractional scaling | Require rect inside image. Check `STATE_SHOWING` in AT-SPI path. Document scaling limit. |
 | Multi-monitor origins | Test negative origins on sway and KDE. |
 | ydotool CLI versions | Probe daemon + uinput access. Warn on old CLI. |
 | wtype on Mutter | `zwp_virtual_keyboard_v1` missing. Gate on wlroots. |
-| Portal prompts on unsandboxed callers | Put portal last among Wayland options. Document the prompt. |
 | Silent black or XWayland-only captures | Blank-frame check in every backend: raise `CaptureError` on uniform black image. |
 
 ---
@@ -287,14 +273,11 @@ These are prerequisites for everything else.
 | Stage 1: session, contracts, registry, doctor, fakes, port KDE code | 2–3 |
 | Stage 2: X11 under Xvfb | 1–2 |
 | Stage 3: wlroots on headless sway | 1–2 |
-| Stage 4: GNOME + portal (defer portal if time) | 1–2 |
-| Stage 5: KDE Wayland (port) | 1 |
-| Stage 6: restructure, docs, doctor polish, CI | 1–2 |
-| VM validation (GNOME, sway, X11) | 2–3 |
+| Stage 4: KDE Wayland (port) | 1 |
+| Stage 5: restructure, docs, doctor polish, CI | 1–2 |
+| VM validation (sway, X11) | 1–2 |
 
-**Total trimmed scope (KDE, X11, sway only):** ~11–15 days.
-
-**Full scope (incl. GNOME + portal):** ~14–19 days.
+**Total (KDE, X11, sway):** ~8–12 days.
 
 ---
 
