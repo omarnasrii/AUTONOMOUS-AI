@@ -10,8 +10,10 @@ The toolkit does three jobs:
 
 ## Install
 
+The package is not on PyPI. Install it from the repository:
+
 ```bash
-pipx install autonomous-ia
+pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI
 ```
 
 Run `./install.sh` to install system packages and the Python package together.

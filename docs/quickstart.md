@@ -4,8 +4,10 @@ This page builds a small report in five minutes.
 
 ## 1. Install
 
+The package is not on PyPI. Install it from the repository:
+
 ```bash
-pipx install autonomous-ia
+pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI
 ```
 
 ## 2. Create the report

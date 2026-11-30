@@ -11,10 +11,12 @@ figures are regenerated, duplicates removed, PNGs recompressed.
 
 ## Install
 
+The package is not on PyPI. Install it from this repository:
+
 ```bash
-pipx install autonomous-ia     # isolated CLI install
+pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI
 # or
-pip install --user autonomous-ia
+pip install --user git+https://github.com/omarnasrii/AUTONOMOUS-AI
 ```
 
 System dependencies (screenshots, PDF, images):

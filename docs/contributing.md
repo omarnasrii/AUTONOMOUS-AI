@@ -38,12 +38,8 @@ Deploy the `site/` directory with the CI workflow instead.
 3. `git tag vX.Y.Z`
 4. `git push origin vX.Y.Z`
 
-The `Release` workflow builds the packages, publishes them to PyPI with
-Trusted Publishing, and creates a GitHub Release. No token is stored.
-
-PyPI must trust this repository once. Add a pending publisher for the project
-`autonomous-ia` with the repository `omarnasrii/AUTONOMOUS-AI`, the workflow
-`release.yml`, and the environment `pypi`.
+The `Release` workflow builds the packages and creates a GitHub Release with
+generated notes and the built files. It does not publish to PyPI.
 
 ## Repository layout
 

@@ -37,7 +37,7 @@ the command prints a hint about the accessibility variable.
 Install the optional helpers:
 
 ```bash
-pip install "autonomous-ia[auto]"
+pip install "autonomous-ia[auto] @ git+https://github.com/omarnasrii/AUTONOMOUS-AI"
 ```
 
 ## Legacy wrapper
