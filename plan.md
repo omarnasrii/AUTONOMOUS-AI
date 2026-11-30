@@ -21,22 +21,38 @@ Rejected: two separate distributions. It doubles versioning and publishing for
 no gain at this size. Revisit only if the halves start releasing on different
 schedules.
 
+### How the two halves connect
+
+The seam is one executable, not an import:
+
+- `build-report` runs `capture.sh` as an opaque program. It never calls a
+  screenshot or pointer backend.
+- `capture.sh` is what calls `autonomous-shot`, `code2img`, or anything else
+  that writes into `figures/`.
+
+So the workflow stays one piece: new-report, edit, shot, build. The code split
+only keeps GUI imports out of the report path. That makes the report half
+testable and portable with no display.
+
 ### Dependency split
 
+Automation ships in the default install. It is the point of the toolkit, so it
+must not sit behind an extra. Pillow stays core because cropping needs it.
+
 ```toml
-dependencies = ["markdown>=3.5", "weasyprint>=60", "pyyaml>=6"]
+dependencies = ["markdown>=3.5", "weasyprint>=60", "pyyaml>=6", "pillow>=10"]
 
 [project.optional-dependencies]
-automation = ["pillow>=10", "numpy>=1.26"]
-auto = ["dogtail>=2.0"]          # Linux accessibility
-portal = ["dbus-next>=0.2"]     # freedesktop screenshot portal
+a11y = ["dogtail>=2.0"]        # Linux AT-SPI window discovery
+portal = ["dbus-next>=0.2"]    # freedesktop screenshot portal
 dev = ["pytest>=8", "ruff>=0.5", "mkdocs>=1.5", "mkdocs-material>=9",
        "mkdocstrings[python]>=0.24", "zensical>=0.1"]
 ```
 
-A user who only writes reports gets no Pillow, no NumPy, no accessibility stack.
+NumPy is dropped. `pointer.cursor_pos` can use Pillow alone (see Stage 2).
 
-The console script names stay the same. `scripts/` wrappers keep working.
+Extras cover only what needs an extra system package, or is niche. The console
+script names stay the same, and the `scripts/` wrappers keep working.
 
 ---
 
@@ -151,7 +167,8 @@ Target: 3-5 days.
 
 - [ ] Restructure into `report/` and `automation/` subpackages. Keep every
       console entry point name and every `scripts/` wrapper working.
-- [ ] Split `pyproject.toml` dependencies into core plus the `automation` extra.
+- [ ] Move Pillow into the core dependencies. Add the `a11y` and `portal`
+      extras.
 - [ ] Add `platformdirs`; replace `~/.config` and `XDG_CONFIG_HOME` handling.
 - [ ] Replace `/tmp/opencode/_a.png` and `_b.png` with `tempfile`.
 - [ ] Screenshot backends: `grim`, `gnome-screenshot`, `mss`, `import`.
@@ -175,11 +192,15 @@ Target: 2-3 days.
 
 - [ ] `autonomous doctor`: print the detected backend per capability, the
       missing tools, and the config path. This is the support command.
+- [ ] Drop NumPy from `pointer.cursor_pos`. Use `PIL.ImageChops.difference`,
+      then `point` and `getbbox`/`histogram`, all in C. Faster and
+      dependency-free. Recalibrate the change threshold on a real screen.
 - [ ] Unit tests with fake backends: selection order, each backend's command
       construction, the `prefer` override, and the pointer fallback.
 - [ ] No test requires a display. GUI paths are skipped, not failed.
-- [ ] CI: add Pillow and NumPy to the test job. Run the X11 pointer path under
-      `Xvfb` where it is cheap. Keep the rest mocked.
+- [ ] CI: the test job already installs Pillow. No NumPy once the drop lands.
+- [ ] Run the X11 pointer path under `Xvfb` where it is cheap. Keep the rest
+      mocked.
 - [ ] Docs: how to force a backend, and what `doctor` reports.
 
 ---
@@ -193,7 +214,8 @@ Target: 2-3 days.
 3. No hardcoded `/tmp/...` path, and no unconditional `QT_QPA_PLATFORM`.
 4. `autonomous doctor` names the backend in use and the tools that are missing.
 5. Every existing test passes unchanged in intent, and no test needs a display.
-6. Installing without the `automation` extra pulls no Pillow, no NumPy.
+6. The default install pulls no NumPy. `autonomous-control` works with Pillow
+   alone.
 
 ---
 
@@ -208,6 +230,7 @@ Target: 2-3 days.
 | Region selection differs per desktop. | Try `flameshot`, `spectacle -r`, `gnome-screenshot -a`, `slurp`. |
 | GUI paths cannot run in CI. | Mock by default, `Xvfb` for X11, manual check in VMs. |
 | The restructure touches every import. | Keep the public entry points stable and do it in one commit with tests green. |
+| The Pillow luma threshold may not match the old channel-sum threshold, so pointer detection could miss. | Recalibrate on a real desktop. Keep the NumPy path behind a flag until the new threshold is proven. |
 
 ---
 
