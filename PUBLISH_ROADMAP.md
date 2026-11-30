@@ -4,6 +4,29 @@ Step-by-step plan to turn this toolkit into a publishable, installable package.
 
 ---
 
+## Status (as built)
+
+| Area | Result |
+|---|---|
+| Package | `src/autonomous_ia/`, five `autonomous-*` commands, template as package data |
+| Install | From the repository: `pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI`. Not on PyPI. |
+| Tests | 41 tests, `pytest` and `ruff` in GitHub Actions |
+| CI | `test`, `build`, `docs` jobs. Docs deploy to GitHub Pages from `main`. |
+| Docs | MkDocs + Material, Zensical as the fallback builder |
+| Config | `~/.config/autonomous-ia/config.yaml` (`figures_dir`, `editor`) |
+| Errors | `process.run` gives clear messages for a missing tool or a failed command |
+| CLI | `build-report --dry-run`, `--quiet`, `--verbose` |
+| Release | `release.yml` builds and creates a GitHub Release on `v*` tags |
+
+Deliberate deviations:
+
+- No PyPI publish. Install from the repository.
+- No `rich` progress bars. The steps already print `[1/4]`…`[4/4]`.
+- `templates/` lives in the package, not at the repository root.
+- Config holds only the keys that a tool reads.
+
+---
+
 ## Phase 0: Prep (do first)
 
 - [ ] **Choose license** — MIT or Apache-2.0 (add `LICENSE` file)
@@ -401,13 +424,16 @@ twine upload dist/*
 
 | Phase | Task | Done |
 |-------|------|------|
-| 0 | License, .gitignore, git init | ☐ |
-| 1 | pyproject.toml, src/ layout, cli.py, README, install.sh | ☐ |
-| 2 | Unit tests, GitHub Actions CI | ☐ |
-| 3 | MkDocs site, deploy to GitHub Pages | ☐ |
-| 4 | Config system (config.yaml) | ☐ |
-| 5 | Error handling, progress bars, TUI (optional) | ☐ |
-| 6 | Tag, PyPI publish, GitHub Release | ☐ |
+| 0 | License, .gitignore, git init | ✅ |
+| 1 | pyproject.toml, src/ layout, cli.py, README, install.sh | ✅ |
+| 2 | Unit tests, GitHub Actions CI | ✅ |
+| 3 | MkDocs site, deploy to GitHub Pages | ✅ |
+| 4 | Config system (config.yaml) | ✅ |
+| 5 | Error handling, `--dry-run` / `--quiet` / `--verbose` | ✅ |
+| 5b | rich progress bars | skipped |
+| 5c | TUI (optional) | not started |
+| 6 | Release workflow, GitHub Release | ✅ |
+| 6b | PyPI publish | declined |
 
 ---
 
