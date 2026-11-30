@@ -31,9 +31,9 @@ autonomous-build-report = "autonomous_ia.cli:build_report"
 autonomous-control = "autonomous_ia.cli:control"
 
 [project.urls]
-Homepage = "https://github.com/omarnasrii/autonomous-ia"
-Repository = "https://github.com/omarnasrii/autonomous-ia"
-Issues = "https://github.com/omarnasrii/autonomous-ia/issues"
+Homepage = "https://github.com/omarnasrii/AUTONOMOUS-AI"
+Repository = "https://github.com/omarnasrii/AUTONOMOUS-AI"
+Issues = "https://github.com/omarnasrii/AUTONOMOUS-AI/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

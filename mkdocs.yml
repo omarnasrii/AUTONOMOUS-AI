@@ -3,9 +3,9 @@
 # Material for MkDocs reaches end of life in May 2027. Switch when ready.
 site_name: AUTONOMOUS_IA
 site_description: Automation toolkit for school TPs on Wayland (KDE)
-site_url: https://omarnasrii.github.io/autonomous-ia/
-repo_url: https://github.com/omarnasrii/autonomous-ia
-repo_name: omarnasrii/autonomous-ia
+site_url: https://omarnasrii.github.io/AUTONOMOUS-AI/
+repo_url: https://github.com/omarnasrii/AUTONOMOUS-AI
+repo_name: omarnasrii/AUTONOMOUS-AI
 
 theme:
   name: material

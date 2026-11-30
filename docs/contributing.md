@@ -3,7 +3,7 @@
 ## Set up a development environment
 
 ```bash
-git clone https://github.com/omarnasrii/autonomous-ia
+git clone https://github.com/omarnasrii/AUTONOMOUS-AI
 cd autonomous-ia
 python3 -m venv .venv
 source .venv/bin/activate
