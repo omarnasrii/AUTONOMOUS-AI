@@ -15,7 +15,7 @@ Built for school TPs (travaux pratiques), useful for any Markdown report.
 
 ## Preferred: let an agent drive it
 
-Open this folder in an AI coding agent, such as OpenCode/Claude Code/Codex/etc..., Describe the task in
+Open this folder in an AI coding agent, such as OpenCode/Claude Code/Codex/etc... Describe the task in
 plain words, and the agent works out the steps and runs the commands:
 
 ```text
