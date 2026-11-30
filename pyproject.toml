@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autonomous-ia"
+version = "0.1.0"
+description = "Automation toolkit for school TPs on Wayland (KDE): reports, screenshots, GUI automation"
+readme = "README.md"
+license = "MIT"
+authors = [{name = "DivineSword", email = "playandsleep9@gmail.com"}]
+requires-python = ">=3.10"
+dependencies = [
+    "markdown>=3.5",
+    "weasyprint>=60",
+    "pillow>=10",
+    "numpy>=1.26",
+    "playwright>=1.40",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+auto = ["dogtail>=2.0"]
+
+[project.scripts]
+autonomous-new-report = "autonomous_ia.cli:new_report"
+autonomous-shot = "autonomous_ia.cli:shot"
+autonomous-md2pdf = "autonomous_ia.cli:md2pdf"
+autonomous-build-report = "autonomous_ia.cli:build_report"
+autonomous-control = "autonomous_ia.cli:control"
+
+[project.urls]
+Homepage = "https://github.com/omarnasrii/autonomous-ia"
+Repository = "https://github.com/omarnasrii/autonomous-ia"
+Issues = "https://github.com/omarnasrii/autonomous-ia/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+autonomous_ia = ["templates/*.md"]

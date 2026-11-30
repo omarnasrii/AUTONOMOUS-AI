@@ -1,9 +1,17 @@
-#!/usr/bin/env python3
-"""Automated screenshot via AT-SPI: find window, capture full screen, crop."""
+"""Take a screenshot into figures/.
+
+Modes:
+    interactive  interactive region capture (flameshot gui)
+    full         full screen (spectacle)
+    auto         find a window via AT-SPI, capture full screen, crop to it
+"""
+import argparse
 import os
 import subprocess
+import sys
 import tempfile
 import time
+from pathlib import Path
 
 try:
     import dogtail.tree
@@ -85,7 +93,7 @@ def crop_image(src, dst, x, y, w, h):
 
 
 def find_window_and_crop(app_name, output_path):
-    """Main entry: find window, capture full screen, crop to window."""
+    """Find window, capture full screen, crop to window."""
     rect = find_window(app_name)
     if not rect:
         msg = f"Window not found for app: {app_name}"
@@ -107,8 +115,37 @@ def find_window_and_crop(app_name, output_path):
             os.unlink(full_path)
 
 
+def shot(name, mode, app_name=None, out_dir="figures"):
+    """Capture a screenshot. Return the output path."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    name = name or f"fig-{time.strftime('%Y%m%d-%H%M%S')}"
+    out = out_dir / f"{name}.png"
+
+    if mode == "auto":
+        if not app_name:
+            sys.exit("shot --auto: missing <app-name>")
+        find_window_and_crop(app_name, str(out))
+    elif mode == "full":
+        env = os.environ.copy()
+        env['QT_QPA_PLATFORM'] = 'wayland'
+        subprocess.run(['spectacle', '-b', '-n', '-f', '-o', str(out)], env=env)
+    else:
+        subprocess.run(['flameshot', 'gui', '-p', str(out)])
+    return out
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="shot", description=__doc__.splitlines()[0])
+    parser.add_argument("name", nargs="?", help="output file stem (default: fig-<timestamp>)")
+    parser.add_argument("--full", action="store_true", help="full screen (spectacle)")
+    parser.add_argument("--auto", metavar="APP", help="crop to an app window via AT-SPI")
+    parser.add_argument("--dir", default="figures", help="output directory")
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+
+    mode = "auto" if args.auto else "full" if args.full else "interactive"
+    shot(args.name, mode, args.auto, args.dir)
+
+
 if __name__ == '__main__':
-    import sys
-    if len(sys.argv) != 3:
-        sys.exit("usage: shot_auto.py <app-name> <output.png>")
-    find_window_and_crop(sys.argv[1], sys.argv[2])
+    main()

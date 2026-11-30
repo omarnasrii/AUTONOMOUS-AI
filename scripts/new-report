@@ -1,47 +1,6 @@
 #!/usr/bin/env bash
-# new-report - start a compte-rendu from the template.
-# Usage: new-report ["Titre du TP"]
+# Thin wrapper (legacy path). Prefer the installed command: autonomous-new-report
 set -euo pipefail
-
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-title="${1:-Nouveau TP}"
-slug="$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' \
-        | tr -cs 'a-z0-9' '-' | sed 's/^-//; s/-$//')"
-file="$root/${slug:-tp}-$(date +%F).md"
-capture="$root/${slug:-tp}-$(date +%F)-capture.sh"
-
-if [ -e "$file" ]; then
-    echo "already exists: $file" >&2
-    exit 1
-fi
-
-sed -e "s|^title:.*|title: $title|" \
-    -e "s|^date:.*|date: $(date +%F)|" \
-    "$root/templates/report.md" > "$file"
-
-# Create capture.sh template
-cat > "$capture" <<'EOF'
-#!/usr/bin/env bash
-# capture.sh - regenerate all figures for this report.
-# Usage: ./capture.sh
-set -euo pipefail
-
-# Example figure captures (uncomment and edit as needed):
-# ./scripts/shot figure1
-# ./scripts/shot --full figure2
-# ./scripts/shot --auto konsole figure3
-
-echo "Edit this file to add your figure captures, then run it."
-EOF
-chmod +x "$capture"
-
-echo "$file"
-echo "$capture"
-
-if command -v code >/dev/null 2>&1; then
-    code "$file" "$capture"
-elif flatpak info com.visualstudio.code >/dev/null 2>&1; then
-    flatpak run com.visualstudio.code "$file" "$capture" >/dev/null 2>&1 &
-else
-    xdg-open "$file" >/dev/null 2>&1 || true
-fi
+export PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m autonomous_ia.new_report "$@"

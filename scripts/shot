@@ -1,57 +1,6 @@
 #!/usr/bin/env bash
-# shot - take a screenshot into figures/.
-# Usage:
-#   shot [name]                    # interactive (flameshot gui)
-#   shot --auto <app-name> [name]  # automated: find window via AT-SPI, crop to it
-#   shot --full [name]             # full screen (spectacle)
+# Thin wrapper (legacy path). Prefer the installed command: autonomous-shot
 set -euo pipefail
-
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-dir="$root/figures"
-mkdir -p "$dir"
-
-mode="interactive"
-app_name=""
-name=""
-
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --auto)
-            mode="auto"
-            app_name="$2"
-            shift 2
-            ;;
-        --full)
-            mode="full"
-            shift
-            ;;
-        *)
-            name="$1"
-            shift
-            ;;
-    esac
-done
-
-name="${name:-fig-$(date +%Y%m%d-%H%M%S)}"
-out="$dir/$name.png"
-
-case "$mode" in
-    interactive)
-        exec flameshot gui -p "$out"
-        ;;
-    full)
-        QT_QPA_PLATFORM=wayland spectacle -b -n -f -o "$out"
-        ;;
-    auto)
-        if [[ -z "$app_name" ]]; then
-            echo "shot --auto: missing <app-name>" >&2
-            exit 1
-        fi
-        python3 -c "
-import sys
-sys.path.insert(0, '$root/scripts')
-from shot_auto import find_window_and_crop
-find_window_and_crop('$app_name', '$out')
-"
-        ;;
-esac
+export PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m autonomous_ia.screenshot "$@"
