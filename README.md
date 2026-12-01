@@ -13,6 +13,21 @@ Built for school TPs (travaux pratiques), useful for any Markdown report.
 
 ---
 
+## Folders
+
+Put your files in `input/`. Receive your documents in `output/`.
+
+| Folder | Role |
+|---|---|
+| `input/` | Give your data here: consignes, references, SQL, project files. |
+| `output/` | Receive your documents here: the PDF and the DOCX. |
+| `tps/` | Report source per run. The agent's work area. Leave it alone. |
+
+The content of these three folders stays out of git. Only the empty folder is
+kept.
+
+---
+
 ## Preferred: let an agent drive it
 
 Open this folder in an AI coding agent, such as OpenCode/Claude Code/Codex/etc... Describe the task in
@@ -25,8 +40,9 @@ open these three websites and capture each one
 ```
 
 The agent reads `AGENTS.md` and `TOOLKIT.md`, then calls the `autonomous-*`
-commands and the scripts in `scripts/`. The agent decides the steps and runs
-them. The toolkit itself does not interpret a prompt.
+commands and the scripts in `scripts/`. It reads your `input/` folder and
+writes the report to `output/`. The agent decides the steps and runs them. The
+toolkit itself does not interpret a prompt.
 
 The rest of this page lists those same commands, for when you want to run them
 yourself.
