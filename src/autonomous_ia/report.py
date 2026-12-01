@@ -8,12 +8,14 @@ Engines, in order of preference:
 
 Relative image paths resolve against the input file's folder.
 """
+import contextlib
 import os
 import re
 import sys
 import tempfile
 
 import markdown
+import yaml
 
 from .process import run
 
@@ -66,12 +68,24 @@ blockquote { border-left: 3px solid #999; margin-left: 0; padding-left: 10px; co
 def build_html(src):
     with open(src, encoding='utf-8') as f:
         text = f.read()
+
+    # Parse YAML front matter with yaml.safe_load (handles quotes, colons correctly)
+    meta = {}
+    body_text = text
+    if text.startswith('---'):
+        parts = text.split('---', 2)
+        if len(parts) >= 3:
+            try:
+                meta = yaml.safe_load(parts[1]) or {}
+            except yaml.YAMLError:
+                meta = {}
+            body_text = parts[2].lstrip('\n')
+
     md = markdown.Markdown(
         extensions=['extra', 'tables', 'fenced_code', 'toc', 'sane_lists',
-                    'attr_list', 'meta'],
+                    'attr_list'],
     )
-    body = md.convert(text)
-    meta = md.Meta or {}
+    body = md.convert(body_text)
 
     # Post-process: wrap standalone images in <figure>/<figcaption>
     def _wrap_img(m):
@@ -93,7 +107,7 @@ def build_html(src):
     )
 
     def get(key):
-        return (meta.get(key) or [''])[0].strip()
+        return str(meta.get(key, '')).strip()
 
     title, author, date = get('title'), get('author'), get('date')
     head = f"<h1 class='doctitle'>{title}</h1>" if title else ""
@@ -102,6 +116,32 @@ def build_html(src):
         head += f"<p class='docmeta'>{sub}</p>"
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'>"
             f"<style>{CSS}</style></head><body>{head}{body}</body></html>")
+
+
+@contextlib.contextmanager
+def anonymous_pdf():
+    """Write the PDF with no producer name, so it looks hand-made.
+
+    WeasyPrint hardcodes ``/Producer`` to its own name. Clear the info
+    dictionary just before the file is written.
+    """
+    try:
+        import pydyf
+    except ImportError:
+        yield
+        return
+
+    original_write = pydyf.PDF.write
+
+    def write(self, *args, **kwargs):
+        self.info.clear()
+        return original_write(self, *args, **kwargs)
+
+    pydyf.PDF.write = write
+    try:
+        yield
+    finally:
+        pydyf.PDF.write = original_write
 
 
 def convert(src, out):
@@ -113,7 +153,8 @@ def convert(src, out):
         HTML = None
 
     if HTML is not None:
-        HTML(string=doc, base_url=base).write_pdf(out)
+        with anonymous_pdf():
+            HTML(string=doc, base_url=base).write_pdf(out)
         return "weasyprint"
 
     fd, tmp = tempfile.mkstemp(suffix='.html')

@@ -11,14 +11,6 @@ date: 2026-11-30
 
 Décrivez le but du TP en deux ou trois phrases.
 
-## Matériel et environnement
-
-| Élément | Détail |
-|---|---|
-| Machine | |
-| OS | Fedora 45 (KDE, Wayland) |
-| Logiciels | |
-
 ## Manipulations
 
 ### Première étape

@@ -16,6 +16,7 @@ dependencies = [
     "pillow>=10",
     "playwright>=1.40",
     "pyyaml>=6",
+    "python-slugify>=8",
 ]
 
 [project.optional-dependencies]
@@ -28,6 +29,7 @@ autonomous-shot = "autonomous_ia.cli:shot"
 autonomous-md2pdf = "autonomous_ia.cli:md2pdf"
 autonomous-build-report = "autonomous_ia.cli:build_report"
 autonomous-control = "autonomous_ia.cli:control"
+autonomous-run-tp = "autonomous_ia.cli:run_tp"
 
 [project.urls]
 Homepage = "https://github.com/omarnasrii/AUTONOMOUS-AI"

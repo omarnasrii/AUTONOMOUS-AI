@@ -8,15 +8,12 @@ Usage:
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 from PIL import Image, ImageChops
 
 from .process import run
-
-_A = '/tmp/opencode/_a.png'
-_B = '/tmp/opencode/_b.png'
-os.makedirs(os.path.dirname(_A), exist_ok=True)
 
 # Sum of the three channel differences. Must stay below 255, because
 # ImageChops.add clamps 8-bit values at 255.
@@ -34,17 +31,20 @@ def _snap(path, pointer):
 
 def cursor_pos():
     """Return (x, y) of pointer hotspot, or None if not found."""
-    _snap(_A, False)
-    _snap(_B, True)
-    with Image.open(_A) as a, Image.open(_B) as b:
-        diff = ImageChops.difference(a.convert('RGB'), b.convert('RGB'))
-    red, green, blue = diff.split()
-    total = ImageChops.add(ImageChops.add(red, green), blue)
-    mask = total.point(lambda value: 255 if value > THRESHOLD else 0)
-    if mask.histogram()[255] < 6:
-        return None
-    box = mask.getbbox()
-    return (box[0], box[1]) if box else None  # arrow hotspot
+    with tempfile.TemporaryDirectory() as tmpdir:
+        a_path = os.path.join(tmpdir, '_a.png')
+        b_path = os.path.join(tmpdir, '_b.png')
+        _snap(a_path, False)
+        _snap(b_path, True)
+        with Image.open(a_path) as a, Image.open(b_path) as b:
+            diff = ImageChops.difference(a.convert('RGB'), b.convert('RGB'))
+        red, green, blue = diff.split()
+        total = ImageChops.add(ImageChops.add(red, green), blue)
+        mask = total.point(lambda value: 255 if value > THRESHOLD else 0)
+        if mask.histogram()[255] < 6:
+            return None
+        box = mask.getbbox()
+        return (box[0], box[1]) if box else None  # arrow hotspot
 
 
 def move(dx, dy):
@@ -60,7 +60,7 @@ def click():
 
 
 def goto(tx, ty, cap=120, tol=8, max_iter=25):
-    """Move pointer to (tx, ty) using feedback loop."""
+    """Move pointer to (tx, ty) using feedback loop. Returns (pos, ok)."""
     # Park at top-left
     for _ in range(25):
         move(-1500, -1500)
@@ -70,11 +70,29 @@ def goto(tx, ty, cap=120, tol=8, max_iter=25):
     for _ in range(max_iter):
         dx, dy = tx - pos[0], ty - pos[1]
         if abs(dx) <= tol and abs(dy) <= tol:
-            return pos
+            return pos, True
         move(max(-cap, min(cap, dx)), max(-cap, min(cap, dy)))
         time.sleep(0.2)
-        pos = cursor_pos() or pos
-    return pos
+        new_pos = cursor_pos()
+        if new_pos:
+            pos = new_pos
+    return pos, False
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 2:
+        sys.exit("usage: control.py <x> <y>")
+    check_ydotoold()
+    x, y = int(argv[0]), int(argv[1])
+    print(f"Moving to ({x}, {y})...")
+    final, ok = goto(x, y)
+    print(f"Arrived at {final}")
+    if not ok:
+        print("Failed to converge on target", file=sys.stderr)
+        sys.exit(1)
+    click()
+    print("Clicked")
 
 
 def check_ydotoold():
@@ -89,19 +107,6 @@ def check_ydotoold():
     if not active:
         print("warning: ydotoold is not active. Run: "
               "systemctl --user enable --now ydotool", file=sys.stderr)
-
-
-def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 2:
-        sys.exit("usage: control.py <x> <y>")
-    check_ydotoold()
-    x, y = int(argv[0]), int(argv[1])
-    print(f"Moving to ({x}, {y})...")
-    final = goto(x, y)
-    print(f"Arrived at {final}")
-    click()
-    print("Clicked")
 
 
 if __name__ == '__main__':

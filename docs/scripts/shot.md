@@ -5,10 +5,12 @@ Capture a screenshot into `figures/`.
 ## Usage
 
 ```bash
-autonomous-shot [name]                  # interactive region (flameshot)
-autonomous-shot --full [name]           # full screen (spectacle)
-autonomous-shot --auto <app> [name]     # crop to an app window (AT-SPI)
-autonomous-shot --dir <dir> [name]      # change the output directory
+autonomous-shot [name]                      # interactive region (flameshot)
+autonomous-shot --full [name]               # full screen (spectacle)
+autonomous-shot --auto <app> [name]         # crop to an app window (AT-SPI)
+autonomous-shot --dir <dir> [name]          # change the output directory
+autonomous-shot --validate [name]           # validate with OCR error detection
+autonomous-shot --auto <app> --validate --cdp-port <port> [name]  # Electron app validation+fix
 ```
 
 The default name is `fig-<YYYYmmdd-HHMMSS>`. The default directory is
@@ -38,6 +40,33 @@ Install the optional helpers:
 
 ```bash
 pip install "autonomous-ia[auto] @ git+https://github.com/omarnasrii/AUTONOMOUS-AI"
+```
+
+## Validation & Auto-fix (Electron apps)
+
+For Electron apps (MySQL Workbench, Packet Tracer) with CDP enabled:
+
+```bash
+# Start app with: mysql-workbench --remote-debugging-port=9222
+autonomous-shot --auto mysql-workbench result --validate --cdp-port 9222 --max-retries 3
+```
+
+- `--validate` — OCR-based error detection (requires tesseract)
+- `--cdp-port` — Connect via Playwright for full validation + auto-fix
+- `--max-retries` — Retry attempts after applying fixes (default: 3)
+
+Auto-fix strategies (portable, app-agnostic):
+- Dismiss error dialogs
+- Retry with delay for transient errors
+- Reload page for stale state
+- Clear invalid input
+- MySQL Workbench: execute `USE <database>`, re-run script for missing tables
+
+Machine-specific config (not in repo) in `~/.config/autonomous-ia/cheatsheet.yaml`:
+```yaml
+mysql-workbench:
+  cdp_port: 9222
+  database: DEVSOFT
 ```
 
 ## Legacy wrapper

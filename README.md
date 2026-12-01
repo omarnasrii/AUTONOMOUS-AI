@@ -58,7 +58,23 @@ Two ways to build:
 ```bash
 # The package is not on PyPI.
 pipx install git+https://github.com/omarnasrii/AUTONOMOUS-AI
+```
 
+### Option A: One command (agent-friendly)
+
+```bash
+autonomous-run-tp \
+  --title "TP 1" \
+  --desc "Configure OSPF" \
+  --steps '[{"app": "konsole", "action": "open", "cd": "/tmp"}, {"app": "konsole", "action": "capture", "name": "terminal"}]' \
+  --validate
+```
+
+Returns JSON with PDF path. Creates report source in `tps/`, outputs PDF to `output/`.
+
+### Option B: Manual pipeline
+
+```bash
 autonomous-new-report "TP 1"      # creates tp-1-<date>.md
 autonomous-shot figure1           # capture a figure into figures/
 autonomous-md2pdf tp-1-<date>.md  # build tp-1-<date>.pdf
@@ -77,6 +93,7 @@ For the full walkthrough and the report-folder convention (`rapport.md` and
 
 | Command | What it does |
 |---|---|
+| `autonomous-run-tp --title "T" --steps '[...]'` | **Full automation**: create report, capture screenshots, build PDF/DOCX. Returns JSON. |
 | `autonomous-new-report "Title"` | Create `.md` and `capture.sh` from the template, then open the editor. |
 | `autonomous-shot [name]` | Interactive region capture into `figures/`. |
 | `autonomous-shot --full [name]` | Full-screen capture. |
@@ -197,6 +214,7 @@ editor: "code"           # editor for new-report
 
 ```
 src/autonomous_ia/
+├── run_tp.py        full TP automation (create → capture → build)
 ├── report.py        Markdown -> PDF (WeasyPrint, wkhtmltopdf fallback)
 ├── screenshot.py    flameshot, spectacle, AT-SPI crop
 ├── control.py       pointer control via ydotool + feedback
@@ -204,11 +222,19 @@ src/autonomous_ia/
 ├── build_report.py  report folder build
 ├── config.py        optional user config
 ├── process.py       clear errors for external tools
+├── app_fixers.py    portable auto-fix strategies
+├── cheatsheet.py    machine-specific config loader
+├── error_detector.py OCR + Playwright error detection
 ├── cli.py           console entry points
 └── templates/       report template (package data)
 scripts/             legacy wrappers, code2img, term2img, guides
 tests/               unit tests
 docs/                documentation site
+.opencode/plugins/   OpenCode plugin: run_tp tool
+input/               your TP data (consignes, references) - content not committed
+output/              generated reports (PDF, DOCX) - content not committed
+tps/                 report source per run - content not committed
+exemples/            worked examples
 ```
 
 ## Development

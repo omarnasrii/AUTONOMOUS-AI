@@ -12,8 +12,9 @@ The user does not run scripts by hand.
 The user does not need to set up hotkeys.
 
 The commands in this file are what the agent executes on request.
-Example: the user says "new report for TP 3", and the agent runs
-`./scripts/new-report "TP 3"`.
+The user speaks in plain words. Example: the user says "make me a report for
+TP 3", and the agent runs the whole pipeline in one step with
+`autonomous-run-tp`. The agent picks the command, not the user.
 
 ## Environment
 
@@ -265,25 +266,22 @@ Fedora splits pandoc into two packages: `pandoc-cli` (the binary) and
 `pandoc-common` (data files). Search for `pandoc-cli`, **not** `pandoc`.
 A `dnf search pandoc` gives nothing useful.
 
-#### Markdown to PDF: `scripts/md2pdf`
+#### Markdown to PDF: `autonomous-md2pdf`
 
-The script converts a Markdown file to a styled A4 PDF. It uses WeasyPrint when
-present and falls back to wkhtmltopdf. It reads YAML front matter for the title,
-author, and date.
+The command converts a Markdown file to a styled A4 PDF. It uses WeasyPrint
+when present and falls back to wkhtmltopdf. It reads YAML front matter for the
+title, author, and date.
 
 ```bash
 cd ~/AUTONOMOUS_IA
-cp src/autonomous_ia/templates/report.md tp1-reseaux.md
-$EDITOR tp1-reseaux.md
-./scripts/md2pdf tp1-reseaux.md            # writes tp1-reseaux.pdf
-./scripts/md2pdf in.md out.pdf             # explicit output path
+autonomous-new-report "TP 1 Reseaux"       # start from the template
+$EDITOR tp-1-reseaux-<date>.md
+autonomous-md2pdf tp-1-reseaux-<date>.md   # writes <name>.pdf
+autonomous-md2pdf in.md out.pdf            # explicit output path
 ```
 
-Add `scripts/` to `PATH` to call `md2pdf` from anywhere:
-
-```bash
-echo 'export PATH="$HOME/AUTONOMOUS_IA/scripts:$PATH"' >> ~/.bashrc
-```
+The installed commands are on `PATH` after `pip install -e .`. The legacy
+wrappers in `scripts/` call the same code.
 
 Output features: A4 page size, 20/16 mm margins, page numbers (`2 / 2`), styled
 tables, code blocks, and blockquotes. Relative image paths resolve against the
@@ -301,7 +299,7 @@ pandoc report.md -s -o report.html                       # standalone HTML
 pandoc report.md -o report.pdf --pdf-engine=weasyprint   # PDF
 ```
 
-For a styled PDF, prefer `./scripts/md2pdf`. It applies the report CSS.
+For a styled PDF, prefer `autonomous-md2pdf`. It applies the report CSS.
 pandoc's own PDF output is unstyled.
 
 #### Template
@@ -416,20 +414,29 @@ Requires `Pillow` (installed).
 | Path | Contents |
 |---|---|
 | `TOOLKIT.md` | This reference file. |
-| `scripts/md2pdf` | Markdown to PDF converter (A4, page numbers). |
-| `scripts/build-report` | Rebuild a report folder from source. Enforces the storage rules. |
+| `autonomous-run-tp` | Whole pipeline in one step: source, launch, validated capture, PDF/DOCX. |
+| `autonomous-md2pdf` | Markdown to PDF converter (A4, page numbers). |
+| `autonomous-build-report` | Rebuild a report folder from source. Enforces the storage rules. |
 | `scripts/code2img` | Source file to syntax-highlighted PNG. |
 | `scripts/term2img` | Captured output to terminal-style PNG. |
-| `scripts/new-report` | Start a report from the template. |
-| `scripts/shot` | Screenshot into `figures/`. |
+| `autonomous-new-report` | Start a report from the template. |
+| `autonomous-shot` | Screenshot into `figures/`. Supports `--validate` and `--cdp-port`. |
 | `src/autonomous_ia/templates/report.md` | Compte-rendu template. |
+| `input/` | Your TP data: consignes, references, SQL, project files. The agent reads it. Content is not committed. |
+| `output/` | Generated reports (PDF, DOCX). Content is not committed. |
+| `tps/` | Report source per run (`rapport.md`, `capture.sh`, `figures/`). The agent's work area. Content is not committed. |
 | `exemples/` | Worked examples. |
 | `figures/` | Screenshots for reports. |
 | `.vscode/` | Editor tasks and snippets. |
+| `~/.config/autonomous-ia/cheatsheet.yaml` | Machine-specific values (ports, database, container). Not in git. |
 
 ## Storage rules
 
-Every report folder follows these rules. `scripts/build-report` enforces them.
+Every report folder follows these rules. `autonomous-build-report` enforces them.
+
+0. **Use the three root folders.** Put source data in `input/`. The agent
+   writes the report source to `tps/` and the final reports to `output/`.
+   Never write a report, a figure, or a PDF into the repo root.
 
 1. **Do not store generated files.** Keep `rapport.md`, the code, and
    `capture.sh`. Regenerate figures and outputs on demand.
@@ -457,11 +464,23 @@ Every report folder follows these rules. `scripts/build-report` enforces them.
 ### Rebuild a folder
 
 ```bash
-scripts/build-report exemples/mockup-tp
+autonomous-build-report exemples/mockup-tp
 ```
 
 The script runs `capture.sh`, removes duplicate figures, recompresses the PNGs,
-then builds `rapport.docx` and `rapport.pdf`.
+then builds `rapport.docx` and `rapport.pdf`. The PDF and DOCX go to `output/`,
+and the build removes them from the source folder.
+
+### Validated capture
+
+Turn on validation so no error image enters the report.
+
+- Add `--validate` to check the image for errors (OCR, needs tesseract).
+- Add `--cdp-port <port>` for an Electron app. The tool then fixes the error
+  through the app and retakes the image. It retries up to `--max-retries`.
+
+Read the port, database name, and container name from the cheatsheet
+(`~/.config/autonomous-ia/cheatsheet.yaml`). Never hardcode them.
 
 ### Measured result
 
@@ -471,27 +490,26 @@ loss. The code image alone went from 1563 KB to 76 KB.
 ## Fast workflow
 
 The agent runs these steps on request. A TP takes seconds.
-The user only asks. For example: "start a report for TP 3".
+The user only asks. For example: "make me a report for TP 3".
 
-### 1. Start a report
+### One step (preferred)
+
+```bash
+autonomous-run-tp --title "TP 3 - VLAN" --steps '[...]' --validate
+# -> report source, figures, and PDF/DOCX. Prints JSON with the paths.
+```
+
+The PDF and DOCX are named after the title and replace the previous run:
+`output/tp-3-vlan.pdf`. Add `--dry-run` to review the capture script before any
+app starts. OpenCode also exposes this as the native tool `run_tp`.
+
+### Or step by step
 
 ```bash
 cd ~/AUTONOMOUS_IA
-./scripts/new-report "TP 3 - VLAN"
-# -> tp-3-vlan-2026-11-30.md, opened in VS Code, title and date filled
-```
-
-### 2. Capture proofs
-
-```bash
-./scripts/shot                 # flameshot, saves figures/fig-<timestamp>.png
-./scripts/shot vlan-trunk      # explicit name
-```
-
-### 3. Build the PDF
-
-```bash
-./scripts/md2pdf tp-3-vlan-2026-11-30.md
+autonomous-new-report "TP 3 - VLAN"   # 1. start
+autonomous-shot vlan-trunk            # 2. capture each proof (add --validate)
+autonomous-md2pdf tp-3-vlan-2026-11-30.md  # 3. build the PDF
 ```
 
 In VS Code: **Ctrl+Shift+B** builds the open file. **Ctrl+Shift+P → Tasks: Run
@@ -516,17 +534,17 @@ Script.
 
 | Key | Command | Action |
 |---|---|---|
-| `Meta+R` | `bash -c 'cd ~/AUTONOMOUS_IA && ./scripts/new-report'` | New report |
-| `Print` | `~/AUTONOMOUS_IA/scripts/shot` | Screenshot to `figures/` |
-| `Meta+P` | `bash -lc 'cd ~/AUTONOMOUS_IA && ./scripts/md2pdf "$(ls -t *.md \| head -1)"'` | Build newest report |
+| `Meta+R` | `autonomous-new-report` | New report |
+| `Print` | `autonomous-shot` | Screenshot to `figures/` |
+| `Meta+P` | `bash -lc 'cd ~/AUTONOMOUS_IA && autonomous-md2pdf "$(ls -t *.md \| head -1)"'` | Build newest report |
 
 ### The whole chain
 
 ```bash
 cd ~/AUTONOMOUS_IA
-./scripts/new-report "TP 3 - VLAN"          # 1. start
-./scripts/shot vlan-topology                # 2. capture each proof
-./scripts/md2pdf tp-3-vlan-2026-11-30.md    # 3. build the PDF
+autonomous-new-report "TP 3 - VLAN"          # 1. start
+autonomous-shot vlan-topology --validate     # 2. capture each proof
+autonomous-md2pdf tp-3-vlan-2026-11-30.md    # 3. build the PDF
 ```
 
 ## Where to find resources
@@ -550,8 +568,8 @@ cd ~/AUTONOMOUS_IA
 | LibreOffice | https://www.libreoffice.org/ |
 | Fedora packages | `dnf search <name>`, `rpm -q <name>` |
 
-Screenshots and scratch files go in `/tmp/opencode`. That path is pre-approved.
-Do not write scratch data into this folder.
+Screenshots for a report go in that report folder's `figures/`. Scratch files
+go in a temporary directory. Do not write scratch data into this folder.
 
 ## Decision order for a new task
 
@@ -560,9 +578,13 @@ Use the first option that works. Stop there.
 1. **D-Bus, CLI, or app API.** Cheapest and most stable. Check
    `busctl --user list` and `gdbus introspect`.
 2. **AT-SPI** (dogtail or pyatspi). Use for normal GTK/Qt apps.
-3. **Playwright.** Use for web pages and Electron/CEF apps.
+3. **Playwright.** Use for web pages and Electron/CEF apps. This path also
+   gives validated capture with auto-fix on a CDP port.
 4. **KWin script + `control.py`.** Use only when the app exposes no tree.
    This is the slow, pixel-based fallback.
+
+Test the running app, do not trust a label. When a CDP port answers, prefer
+that path: it can validate the image and fix the app before the retake.
 
 ## Known limits (carry these risks)
 

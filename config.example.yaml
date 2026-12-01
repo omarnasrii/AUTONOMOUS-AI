@@ -1,8 +1,34 @@
-# Copy this file to ~/.config/autonomous-ia/config.yaml
+# Machine-specific cheatsheet for autonomous-ia
+# Copy to ~/.config/autonomous-ia/cheatsheet.yaml and customize
+# DO NOT COMMIT THIS FILE - contains machine-specific paths, credentials, ports
 
-# Output directory for screenshots. Default: figures
-figures_dir: "figures"
+# MySQL Workbench configuration
+mysql-workbench:
+  # Docker container name for MariaDB
+  docker_container: "tp3-mariadb"
+  # Database name to USE
+  database: "DEVSOFT"
+  # Database password (for docker exec)
+  db_password: "root"
+  # CDP port for Playwright connection (start Workbench with --remote-debugging-port=9222)
+  cdp_port: 9222
+  # Connection name in Workbench
+  connection_name: "Local MariaDB"
 
-# Editor for new-report. The command uses the first editor it finds on PATH.
-# Default: code
-editor: "code"
+# Cisco Packet Tracer configuration
+packet-tracer:
+  # CDP port for Playwright connection (start with --remote-debugging-port=9223)
+  cdp_port: 9223
+  # Project file path
+  project_path: "/home/user/packettracer/projects/tp3.pkt"
+
+# Konsole terminal configuration
+konsole:
+  # Profile name
+  profile: "TP3"
+  # Working directory
+  working_dir: "/home/user/TP3"
+
+# Generic app configurations (add as needed)
+# vscode:
+#   workspace: "/home/user/project.code-workspace"

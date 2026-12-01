@@ -24,6 +24,7 @@ nav:
       - MySQL Workbench: automation/mysql-workbench.md
       - Terminals: automation/terminals.md
   - Scripts Reference:
+      - run-tp: scripts/run-tp.md
       - new-report: scripts/new-report.md
       - shot: scripts/shot.md
       - md2pdf: scripts/md2pdf.md

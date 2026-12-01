@@ -22,6 +22,8 @@ The package exposes its logic as importable functions. The console commands in
         - find_window_and_crop
         - capture_fullscreen
         - crop_image
+        - validate_image_file
+        - check_screenshot_ocr
 
 ## Pointer control
 
@@ -50,6 +52,16 @@ The package exposes its logic as importable functions. The console commands in
         - slugify
         - main
 
+## Run TP (full automation)
+
+::: autonomous_ia.run_tp
+    options:
+      members:
+        - run_tp
+        - generate_report_md
+        - generate_capture_sh
+        - main
+
 ## Configuration
 
 ::: autonomous_ia.config
@@ -57,6 +69,32 @@ The package exposes its logic as importable functions. The console commands in
       members:
         - Config
         - config_path
+
+## Cheatsheet (machine-specific config)
+
+::: autonomous_ia.cheatsheet
+    options:
+      members:
+        - load_cheatsheet
+        - get_app_config
+        - cheatsheet_path
+
+## App Fixers (auto-fix strategies)
+
+::: autonomous_ia.app_fixers
+    options:
+      members:
+        - AppFixer
+        - FixStrategy
+        - create_fixer
+
+## Error Detection
+
+::: autonomous_ia.error_detector
+    options:
+      members:
+        - ErrorDetector
+        - check_for_errors
 
 ## Process helpers
 

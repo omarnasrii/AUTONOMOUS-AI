@@ -4,7 +4,7 @@ from autonomous_ia import new_report
 
 
 def test_slugify():
-    assert new_report.slugify("TP Réseau 1") == "tp-r-seau-1"
+    assert new_report.slugify("TP Réseau 1") == "tp-reseau-1"
     assert new_report.slugify("Test") == "test"
     assert new_report.slugify("!!!") == ""
 
@@ -17,7 +17,8 @@ def test_main_creates_report_and_capture(tmp_path, monkeypatch):
     md = list(tmp_path.glob("tp-1-*.md"))
     assert len(md) == 1
     text = md[0].read_text(encoding="utf-8")
-    assert "title: TP 1" in text
+    # Title is now JSON-escaped (quoted)
+    assert "title: \"TP 1\"" in text
 
     capture = list(tmp_path.glob("tp-1-*-capture.sh"))
     assert len(capture) == 1

@@ -1,5 +1,32 @@
 # App-Specific Automation Guide
 
+Read machine values (ports, database names, container names, paths) from the
+cheatsheet (`~/.config/autonomous-ia/cheatsheet.yaml`). Never hardcode them.
+
+## How to Choose a Path
+
+Do not trust the app type in a guide. Test it in this order on the running app:
+
+1. Does it answer on a CDP port? Use Playwright. (Best for Electron apps.)
+2. Does it appear in the accessibility tree? Use AT-SPI with a11y on.
+3. Neither? Use ydotool + `control.py`.
+
+Many apps support both. Prefer CDP when a debug port answers, because it also
+lets the capture validate and auto-fix.
+
+## Validated Capture
+
+After the app runs, capture with validation so no error image enters the report:
+
+```
+Capture the window. Ask the tool to validate the image.
+If the app answers on a CDP port, ask it to auto-fix and retake on error.
+```
+
+The tool then runs: capture, OCR, fix, retake. It retries up to `--max-retries`.
+
+---
+
 ## Cisco Packet Tracer
 **Type:** Electron-based (likely)
 **Best path:** Playwright via CDP
@@ -28,41 +55,46 @@ async def automate_packet_tracer():
 ---
 
 ## MySQL Workbench
-**Type:** GTK application
-**Best path:** AT-SPI (dogtail/pyatspi)
-**Prereq:** Launch with accessibility:
+**Type:** GTK in some versions, Electron in others. Test the running app.
+**Best path:** AT-SPI first, Playwright via CDP if the app answers on a port.
+**Prereq (CDP):** Launch with debug port:
 ```bash
-QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 mysql-workbench
-# Or for GTK:
-GTK_MODULES=gail:atk-bridge mysql-workbench
+mysql-workbench --remote-debugging-port=9222
 ```
-**Discover elements:**
-```bash
-# Run accerciser, point at MySQL Workbench window
-# Or use Python:
-python3 -c "
-import dogtail.tree
-root = dogtail.tree.root
-app = root.application('mysql-workbench')
-for window in app:
-    print(window.roleName, window.name)
-    for child in window:
-        print('  ', child.roleName, child.name)
-"
-```
+**Prereq (AT-SPI):** `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` (Qt) or
+`GTK_MODULES=gail:atk-bridge` (GTK).
 **Automation:**
 ```python
-from dogtail.tree import root
+from playwright.async_api import async_playwright
 
-app = root.application('mysql-workbench')
-# Navigate: File → New Model
-app.menuBar.File.New_Model.click()
-# Fill in model name
-app.dialog('New Model').child('Model Name').typeText('MyModel')
-# ...
+async def automate():
+    async with async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp("http://localhost:9222")
+        page = browser.contexts[0].pages[0]
+        
+        # Open connection to get query editor
+        conn = await page.query_selector('div.connectionTile[role="button"]')
+        await conn.click()
+        await asyncio.sleep(3)
+        
+        # Focus editor (Monaco Editor)
+        editor = await page.query_selector('.monaco-editor')
+        await editor.click()
+        
+        # Paste and Execute All
+        await page.keyboard.press('Control+a')
+        await page.keyboard.type(your_sql_script)
+        
+        exec_all = await page.query_selector('[role="button"]:has-text("Execute All")')
+        if exec_all:
+            await exec_all.click()
+        
+        await asyncio.sleep(10)
+        await page.screenshot(path="figures/result.png", full_page=True)
+        await browser.close()
 ```
 
-**Fallback:** If AT-SPI fails, Playwright (if Web-based parts) → ydotool + control.py.
+**Fallback:** AT-SPI (limited support) → ydotool + control.py.
 
 ---
 
@@ -153,13 +185,16 @@ app = root.application('gedit')
 | App | Type | Primary | Fallback |
 |-----|------|---------|----------|
 | Packet Tracer | Electron | Playwright (CDP) | ydotool |
-| MySQL Workbench | GTK | AT-SPI (dogtail) | ydotool |
+| MySQL Workbench | GTK or Electron | CDP if a port answers, else AT-SPI | ydotool |
 | Terminal | Qt/GTK | Shell (wtype) / AT-SPI | ydotool |
-| Browsers | Native | Playwright | — |
+| Browsers | Native | Playwright (CDP) | — |
 | VS Code | Electron | Playwright (CDP) | ydotool |
 | LibreOffice | Custom | UNO API | ydotool |
 | Qt apps | Qt | AT-SPI (a11y on) | ydotool |
 | GTK apps | GTK | AT-SPI | ydotool |
+
+**Capture rule:** after any capture, validate the image. If a CDP port answers,
+also auto-fix and retake. Never let an error image reach the report.
 
 ---
 

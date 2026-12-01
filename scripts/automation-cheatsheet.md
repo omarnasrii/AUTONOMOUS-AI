@@ -56,24 +56,64 @@ control.move(dx, dy)  # relative move
 
 ---
 
-## Screenshot Capture (scripts/shot)
+## Screenshot Capture
 
-| Mode | Command | Use case |
-|------|---------|----------|
-| Interactive | `shot [name]` | Human selects region, adds annotations (flameshot) |
-| Full screen | `shot --full [name]` | Non-interactive, whole screen (spectacle) |
-| Automated | `shot --auto <app> [name]` | Find window via AT-SPI, crop (needs a11y on) |
+| Mode | Use case |
+|------|----------|
+| Interactive | Human selects region, adds annotations (flameshot) |
+| Full screen | Non-interactive, whole screen (spectacle) |
+| Automated | Find window via AT-SPI, crop (needs a11y on) |
+| Validated | Also check the image for errors (OCR, needs tesseract) |
+| Validated + auto-fix | Fix the error through the app, then retake |
 
 ---
 
-## Document Pipeline (scripts/)
+## Validated Capture
 
-| Script | Purpose |
-|--------|---------|
-| `new-report "Title"` | Create markdown + capture.sh from template |
-| `shot [name]` | Capture figure to `figures/` |
-| `md2pdf report.md` | Build styled A4 PDF (WeasyPrint) |
-| `build-report dir/` | Run capture.sh, dedupe, recompress, build PDF/DOCX |
+Turn on validation when the app can show an error in the image: red text, a
+dialog, a stack trace.
+
+1. OCR reads the saved image.
+2. If it finds an error, the auto-fixer runs a strategy.
+3. The tool retakes the image. It retries up to `--max-retries`.
+
+**Auto-fix strategies (portable, app-agnostic):**
+- Dismiss an error dialog
+- Retry after a wait for a transient error
+- Reload the page on stale state
+- Clear invalid input
+- MySQL Workbench: run `USE <database>`, or re-run the script for a missing table
+
+**When to use auto-fix:** only when the app answers on a CDP port
+(Playwright). Without a port, the tool still validates by OCR and retries the
+capture, but it cannot fix the app.
+
+**Machine values:** read the CDP port, database name, and container name from
+the cheatsheet (`~/.config/autonomous-ia/cheatsheet.yaml`). Never hardcode them.
+
+---
+
+## Document Pipeline
+
+| Command | Purpose |
+|---------|---------|
+| `autonomous-run-tp` | Whole pipeline in one step: source, launch, validated capture, PDF/DOCX. Returns JSON with the paths. |
+| `autonomous-new-report "Title"` | Create markdown + capture.sh from template |
+| `autonomous-shot` | Capture figure to `figures/` |
+| `autonomous-md2pdf report.md` | Build styled A4 PDF (WeasyPrint) |
+| `autonomous-build-report dir/` | Run capture.sh, dedupe, recompress, build PDF/DOCX |
+
+OpenCode also exposes the pipeline as the native tool `run_tp`.
+
+Generated PDF and DOCX go to `output/`, named after the title and replaced each
+run. The build removes them from the source folder. Report source stays in
+`tps/`. Screenshots stay in `figures/`. A capture that produces no figure stops
+the run, so no broken image reaches the report.
+
+**Where data lives:**
+- `input/` — your TP data (consignes, references, SQL, project files). Read-only.
+- `tps/` — report source per run. The agent's work area.
+- `output/` — the final rapports.
 
 ---
 
@@ -87,3 +127,6 @@ control.move(dx, dy)  # relative move
 | wkhtmltopdf no page numbers | Use WeasyPrint (default in `md2pdf`) |
 | Packet Tracer / Electron no AT-SPI | Use Playwright + `--remote-debugging-port` |
 | Window position shifts | Maximize window first (KWin script) or re-detect before each click |
+| Error image enters the report | Validate the capture. Add auto-fix when a CDP port answers. |
+| Auto-fix cannot connect | Check the CDP port in the cheatsheet matches the running app |
+| OCR flags normal text | Check the log. Tighten the error patterns if it repeats. |

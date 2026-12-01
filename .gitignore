@@ -16,5 +16,16 @@ figures/
 *.pdf
 *.docx
 
+# User data and generated reports. Keep the folders, ignore the content.
+input/*
+!input/.gitkeep
+output/*
+!output/.gitkeep
+tps/*
+!tps/.gitkeep
+
 # OS
 .DS_Store
+
+# User-local automation notes (machine-specific app behaviors)
+.local-cheatsheet.md

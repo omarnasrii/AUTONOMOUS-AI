@@ -5,10 +5,7 @@ from autonomous_ia import control
 
 def _fake_pointer(tmp_path, monkeypatch, hotspot=(10, 20), size=3,
                   color=(255, 255, 255)):
-    a, b = tmp_path / "a.png", tmp_path / "b.png"
-    monkeypatch.setattr(control, "_A", str(a))
-    monkeypatch.setattr(control, "_B", str(b))
-
+    # cursor_pos now uses TemporaryDirectory internally, so we mock _snap directly
     def fake_snap(path, pointer):
         img = Image.new("RGB", (50, 50), "black")
         if pointer:
@@ -27,9 +24,6 @@ def test_cursor_pos_finds_hotspot(tmp_path, monkeypatch):
 
 
 def test_cursor_pos_returns_none_when_pointer_hidden(tmp_path, monkeypatch):
-    monkeypatch.setattr(control, "_A", str(tmp_path / "a.png"))
-    monkeypatch.setattr(control, "_B", str(tmp_path / "b.png"))
-
     def fake_snap(path, pointer):
         Image.new("RGB", (50, 50), "black").save(path)
 
@@ -79,7 +73,9 @@ def test_goto_converges_on_target(monkeypatch):
     monkeypatch.setattr(control, "cursor_pos", lambda: tuple(pos))
     monkeypatch.setattr(control.time, "sleep", lambda *_: None)
 
-    assert control.goto(50, 30) == (50, 30)
+    result, ok = control.goto(50, 30)
+    assert ok is True
+    assert result == (50, 30)
 
 
 def test_main_requires_two_args(monkeypatch):
