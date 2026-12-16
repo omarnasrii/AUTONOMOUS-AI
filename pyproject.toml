@@ -9,7 +9,7 @@ description = "Automation toolkit for school TPs on Wayland (KDE): reports, scre
 readme = "README.md"
 license = "MIT"
 authors = [{name = "DivineSword", email = "playandsleep9@gmail.com"}]
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.15"
 dependencies = [
     "markdown>=3.5",
     "weasyprint>=60",
@@ -22,6 +22,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5", "mkdocs>=1.5", "mkdocs-material>=9", "mkdocstrings[python]>=0.24", "zensical>=0.1"]
 auto = ["dogtail>=2.0"]
+# Note: OCR engines (paddleocr, easyocr, python-doctr, onnxtr) require Python 3.11-3.14
+# and system build tools (gcc, python3-devel). Python 3.15+ lacks binary wheels.
 ocr = [
     "paddleocr>=2.7",
     "easyocr>=1.7",
