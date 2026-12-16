@@ -60,8 +60,9 @@ the final say. Leave vision off to keep screenshots local.
   automation run. The second run returns `stage: blocked` and does not touch the
   desktop.
 - **Status overlay.** When PySide6 and `layer-shell-qt` are present, a
-  click-through glow and a plain-language phrase appear while a run works.
-  Captures hide it first. `AUTONOMOUS_IA_OVERLAY=0` disables it.
+  click-through top-edge gradient glow and floating outlined text appear while a
+  run works. It uses at most three colors. Captures hide it first.
+  `AUTONOMOUS_IA_OVERLAY=0` disables it.
 
 ## Limits
 

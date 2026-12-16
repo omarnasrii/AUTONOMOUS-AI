@@ -138,9 +138,10 @@ Plan rules:
 - Every capture has a simple unique `name` and at least one `expect`.
 - `expect` kinds: `file_valid`, `min_size`, `not_blank`, `window_title`,
   `text_present`, `no_error_phrase`.
-- Plan steps: `focus`, `click`, `type`, `key`, `wait`, `capture`. A `run` step
-  stops with a message because it needs an app adapter.
-- A run uses one app.
+- Plan steps: `focus`, `click`, `type`, `key`, `wait`, `run`, `open`, `capture`.
+- A `run` step runs a shell command (subject to the safety check).
+- An `open` step needs an `app` name and optional launch options.
+- A plan can use more than one app. Each action can name its `app`.
 
 The run stops on a failed check, a repeated action, two actions without
 progress, the action budget, the deadline, a stop file, or a destructive action
@@ -248,9 +249,10 @@ The tool moves the real pointer and sends keys. The guards limit the risk:
 - **Secrets are redacted.** Provider and OCR error text replaces key values and
   tokens with `[redacted]`. Keys come from the environment at call time.
 - **One run at a time.** A desktop lock blocks a second automation run.
-- **Optional overlay.** A click-through status glow shows a plain-language
-  phrase while a run works. Captures hide it first. Set
-  `AUTONOMOUS_IA_OVERLAY=0` to turn it off.
+- **Optional overlay.** A click-through top-edge gradient glow and floating
+  outlined text show a plain-language phrase while a run works. It uses at most
+  three colors and hides during captures. Set `AUTONOMOUS_IA_OVERLAY=0` to turn
+  it off.
 
 Read [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/) and
 [SECURITY.md](SECURITY.md).
@@ -440,7 +442,7 @@ src/autonomous_ia/
 ├── lock.py          single-run desktop lock
 ├── status.py        status file, overlay start, capture hiding
 ├── overlay.py       optional Qt/QML status overlay (KDE Wayland)
-├── overlay.qml      click-through status glow and phrase pill
+├── overlay.qml      click-through top-edge glow and floating status text
 ├── tp.py            plan pipeline: validate, run, author, replay, lint
 ├── plan.py          plan schema and validation
 ├── planner.py       light model planning loop (autonomous-plan)

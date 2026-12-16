@@ -79,8 +79,9 @@ CLI commands.
   finishes. The lock lives in `/tmp/autonomous-ia/desktop.lock` (override with
   `AUTONOMOUS_IA_LOCK_FILE`).
 - When the overlay is available (PySide6 + `layer-shell-qt`), a click-through
-  status glow and a short plain-language phrase appear while the run works.
-  Captures hide the overlay before the screenshot and show it again after.
-  Set `AUTONOMOUS_IA_OVERLAY=0` to disable it.
+  top-edge gradient glow and floating outlined status text appear while the run
+  works. It uses at most three colors and has no background pill. Captures hide
+  the overlay before the screenshot and show it again after. Set
+  `AUTONOMOUS_IA_OVERLAY=0` to disable it.
 - State files live in `/tmp/autonomous-ia/` (override with
   `AUTONOMOUS_IA_STATE_DIR`).

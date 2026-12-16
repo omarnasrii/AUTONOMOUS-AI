@@ -49,8 +49,10 @@ Rules:
 - `expect` kinds: `file_valid`, `min_size`, `not_blank`, `window_title`,
   `text_present`, `no_error_phrase`. `window_title` compares the text with
   the real window title from the backend.
-- A run uses one app. A `run` step stops with a clear message, because it needs
-  an app adapter. Use focus, click, type, key, wait, and capture.
+- Plan steps: `focus`, `click`, `type`, `key`, `wait`, `run`, `open`, `capture`.
+- A `run` step runs a shell command and obeys the destructive-action check.
+- An `open` step needs an `app` and optional launch options. A plan can use more
+  than one app, and each action can name its `app`.
 
 ## Run
 

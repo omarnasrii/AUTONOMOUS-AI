@@ -423,8 +423,9 @@ The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 - `autonomous task --report DIR` runs the whole workflow: check plan, open app,
   capture, author, lint, build, replay. `autonomous doctor` checks the setup.
 - One run holds a desktop lock. A second run stops with a clear message.
-- The optional overlay shows a status phrase while a run works. Captures hide
-  it. Set `AUTONOMOUS_IA_OVERLAY=0` to turn it off. See `docs/scripts/task.md`.
+- The optional overlay shows a top-edge gradient glow (3 colors at most) and
+  floating outlined status text while a run works. Captures hide it. Set
+  `AUTONOMOUS_IA_OVERLAY=0` to turn it off. See `docs/scripts/task.md`.
 - Full rules: `docs/safety.md` and `SECURITY.md`.
 
 ## Folder layout

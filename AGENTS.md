@@ -98,8 +98,9 @@ plugin adds the tools `autonomous_task`, `autonomous_doctor`,
 - A pixel click fails when the window moved since the last observation.
 - Error text redacts key values. Keys come from the environment only.
 - One run holds a desktop lock. A second run stops with stage `blocked`.
-- The optional overlay shows a plain-language status phrase. Captures hide it.
-  Set `AUTONOMOUS_IA_OVERLAY=0` to turn it off.
+- The optional overlay shows a top-edge gradient glow and floating outlined
+  status text (3 colors at most). Captures hide it. Set
+  `AUTONOMOUS_IA_OVERLAY=0` to turn it off.
 - `autonomous-plan` needs `PLANNER_API_URL`, `PLANNER_API_KEY`, and
   `PLANNER_MODEL`. Read `docs/scripts/plan.md`, `docs/scripts/task.md`, and
   `docs/safety.md`.
