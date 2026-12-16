@@ -12,14 +12,16 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import author
+from . import author, status
 from .backends.atspi import AtspiBackend
 from .backends.base import Action
 from .backends.cdp import CdpBackend
 from .backends.pixel import PixelBackend
 from .cheatsheet import get_app_config
 from .controller import Budget, Controller
+from .errors import ToolError
 from .evidence import read_evidence, write_evidence
+from .lock import desktop_lock
 from .manifest import verify_manifest, write_manifest
 from .plan import TpPlan, load_plan
 from .safety import is_destructive
@@ -34,24 +36,23 @@ def plan_actions(plan: TpPlan) -> list[Action]:
         for step in consigne.steps:
             where = f"consigne {consigne.id}"
             if step.action == "capture":
-                actions.append(Action("capture", value=step.name, expect=step.expect))
+                actions.append(Action("capture", value=step.name, expect=step.expect, app=step.app))
             elif step.action == "wait":
-                actions.append(Action("wait", timeout_s=float(step.timeout_s)))
+                actions.append(Action("wait", timeout_s=float(step.timeout_s), app=step.app))
             elif step.action == "focus":
-                actions.append(Action("focus", target=(step.target or {}).get("window")))
+                actions.append(Action("focus", target=(step.target or {}).get("window"), app=step.app))
             elif step.action == "click":
                 target = step.target or {}
                 actions.append(
                     Action("click", target=target.get("selector"),
-                           x=target.get("x"), y=target.get("y"))
+                           x=target.get("x"), y=target.get("y"), app=step.app)
                 )
             elif step.action in ("type", "key"):
-                actions.append(Action(step.action, value=step.value))
+                actions.append(Action(step.action, value=step.value, app=step.app))
             elif step.action == "run":
-                raise ValueError(
-                    f"{where}: 'run' needs an app adapter, which this runner does not "
-                    "support yet. Use the MySQL CLI adapter or capture only."
-                )
+                actions.append(Action("run", value=step.cmd, timeout_s=float(step.timeout_s)))
+            elif step.action == "open":
+                actions.append(Action("open", target=step.app, value=json.dumps(step.target or {})))
             else:
                 raise ValueError(f"{where}: action {step.action!r} is not runnable")
     return actions
@@ -70,6 +71,21 @@ def app_config(plan: TpPlan) -> dict:
     merged = {**config, **{key: value for key, value in app.items() if key != "launcher"}}
     merged.setdefault("app_name", app.get("name", ""))
     return merged
+
+
+def all_app_configs(plan: TpPlan) -> dict[str, dict]:
+    """Read every app entry and merge its cheatsheet values."""
+    if not plan.apps:
+        raise ValueError("plan: an 'apps' entry is required to run")
+    configs: dict[str, dict] = {}
+    for index, app in enumerate(plan.apps):
+        name = str(app.get("name") or app.get("adapter") or f"app{index + 1}")
+        config = get_app_config(name)
+        merged = {**config, **{key: value for key, value in app.items() if key != "launcher"}}
+        merged.setdefault("app_name", app.get("name") or name)
+        merged["name"] = name
+        configs[name] = merged
+    return configs
 
 
 def build_backends(config: dict, out_dir: str | Path) -> list:
@@ -98,18 +114,30 @@ def _deployment(plan: TpPlan, config: dict) -> dict:
 
 def run_plan(plan: TpPlan, out_dir: str = "figures", budget: Budget | None = None,
              report_dir: str | None = None, log=print,
-             allow_destructive: bool | None = None) -> dict:
-    config = app_config(plan)
+             allow_destructive: bool | None = None, finish: bool = True) -> dict:
+    configs = all_app_configs(plan)
+    first_name = next(iter(configs))
+    config = configs[first_name]
     actions = plan_actions(plan)
     out = Path(out_dir)
     started_at = datetime.now(timezone.utc)
     started = time.monotonic()
     budget = budget or Budget()
+    status.ensure_overlay()
+    if report_dir:
+        status.update("working", "Running the plan and taking the screenshots",
+                      step=None, total=None, report=str(report_dir))
+    else:
+        status.update("working", "Running the plan and taking the screenshots",
+                      step=None, total=None)
 
     guard = StopGuard()
     guard.reset()
     previous_handlers = install_signal_handlers(guard)
-    session = Session(build_backends(config, out), deadline_s=budget.max_seconds, guard=guard)
+    first_backends = build_backends(config, out)
+    session = Session(first_backends, deadline_s=budget.max_seconds, guard=guard,
+                      configs=configs, out_dir=str(out), current_app=first_name)
+    session.app_backends[first_name] = first_backends
     controller = Controller(
         session, budget, out_dir=str(out), log=log,
         allow_destructive=allow_destructive,
@@ -157,6 +185,13 @@ def run_plan(plan: TpPlan, out_dir: str = "figures", budget: Budget | None = Non
         "orphans": session.orphans,
     }
     manifest_path = write_manifest(out.parent / "run.json", manifest)
+    if finish:
+        if result.success:
+            status.update("done", "Finished — your report is ready", step=None, total=None)
+        elif result.reason.startswith("needs confirmation"):
+            status.update("waiting", "Waiting for your OK before doing something destructive", step=None, total=None)
+        else:
+            status.update("error", "The plan stopped before it finished", step=None, total=None)
 
     return {
         "success": result.success,
@@ -254,13 +289,14 @@ def main(argv=None):
             return
 
         out = args.out or (str(Path(args.report) / "figures") if args.report else "figures")
-        result = run_plan(plan, out, Budget(max_seconds=args.max_seconds),
-                          report_dir=args.report,
-                          allow_destructive=True if args.allow_destructive else None)
+        with desktop_lock(f"plan {plan.title}"):
+            result = run_plan(plan, out, Budget(max_seconds=args.max_seconds),
+                              report_dir=args.report,
+                              allow_destructive=True if args.allow_destructive else None)
         print(json.dumps(result, ensure_ascii=False))
         if not result["success"]:
             sys.exit(1)
-    except (ValueError, TypeError) as exc:
+    except (ToolError, ValueError, TypeError) as exc:
         sys.exit(f"autonomous-tp: {exc}")
 
 

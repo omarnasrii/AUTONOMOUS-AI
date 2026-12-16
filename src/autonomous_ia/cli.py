@@ -5,6 +5,7 @@ from . import build_report as _build_report
 from . import control as _control
 from . import new_report as _new_report
 from . import planner as _planner
+from . import registry as _registry
 from . import report as _report
 from . import run_tp as _run_tp
 from . import screenshot as _screenshot
@@ -50,3 +51,7 @@ def tp():
 
 def plan():
     _call(_planner.main)
+
+
+def autonomous():
+    _call(_registry.main)

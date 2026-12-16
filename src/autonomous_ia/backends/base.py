@@ -54,6 +54,7 @@ class Action:
     y: int | None = None
     timeout_s: float = 10.0
     expect: list = field(default_factory=list)
+    app: str | None = None
 
 
 @dataclass

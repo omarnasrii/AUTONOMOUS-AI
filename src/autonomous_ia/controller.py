@@ -9,6 +9,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
+from . import status
 from .backends.base import Action, BackendError, Capability
 from .errors import StopError, ValidationError
 from .safety import is_destructive
@@ -71,9 +72,11 @@ class Controller:
             try:
                 self.session.guard.check()
             except StopError as exc:
+                status.update("waiting", "Stopping as you asked", step=None, total=None)
                 result.reason = f"stopped: {exc}"
                 return result
             if is_destructive(action) and not self.allow_destructive:
+                status.update("waiting", "Waiting for your OK before doing something destructive", step=None, total=None)
                 result.steps.append(StepResult(action.kind, False, "needs confirmation"))
                 result.reason = (
                     f"needs confirmation: destructive action {action.kind} "
@@ -94,6 +97,35 @@ class Controller:
                 result.reason = f"repeated action {action.kind} on the same state"
                 return result
             seen.add(key)
+            status.update("working", status.action_phrase(action), step=number, total=len(actions))
+            if action.kind in ("open", "run"):
+                started_special = time.monotonic()
+                try:
+                    if action.kind == "open":
+                        self.session.open_app(action)
+                    else:
+                        self.session.run_command(action)
+                    special_error = None
+                except (BackendError, ValidationError, TimeoutError, OSError) as exc:
+                    special_error = str(exc)
+                duration_ms = round((time.monotonic() - started_special) * 1000, 1)
+                if special_error is not None:
+                    status.update("error", "The plan stopped before it finished", step=None, total=None)
+                    result.steps.append(StepResult(action.kind, False, special_error, duration_ms=duration_ms))
+                    result.reason = f"{action.kind} failed: {special_error}"
+                    return result
+                result.steps.append(StepResult(action.kind, True, duration_ms=duration_ms))
+                self.log(f"[ok] {action.kind}")
+                continue
+            use_app = getattr(self.session, "use_app", None)
+            if use_app is not None and getattr(self.session, "configs", None) and action.kind != "wait":
+                try:
+                    use_app(action.app)
+                except BackendError as exc:
+                    status.update("error", "The plan stopped before it finished", step=None, total=None)
+                    result.steps.append(StepResult(action.kind, False, str(exc)))
+                    result.reason = f"{action.kind} failed: {exc}"
+                    return result
 
             observation = None
             error = None
@@ -116,6 +148,7 @@ class Controller:
                     error = None
                     break
                 except StopError as exc:
+                    status.update("waiting", "Stopping as you asked", step=None, total=None)
                     result.reason = f"stopped: {exc}"
                     return result
                 except (BackendError, ValidationError, TimeoutError) as exc:
@@ -124,10 +157,12 @@ class Controller:
                     if attempt < self.budget.max_retries_per_action:
                         delay = min(2 ** attempt, 5)
                         self.log(f"[retry] {action.kind}: {error} (wait {delay}s)")
+                        status.update("working", "Trying again")
                         time.sleep(delay)
 
             duration_ms = round((time.monotonic() - action_started) * 1000, 1)
             if error is not None:
+                status.update("error", "The plan stopped before it finished", step=None, total=None)
                 result.steps.append(StepResult(action.kind, False, error, duration_ms=duration_ms))
                 result.reason = f"{action.kind} failed: {error}"
                 return result

@@ -101,6 +101,51 @@ The package exposes its logic as importable functions. The console commands in
         - StepResult
         - RunResult
 
+## Conductor, doctor, and status
+
+::: autonomous_ia.conductor
+    options:
+      members:
+        - task
+        - show_status
+        - main
+        - status_main
+
+::: autonomous_ia.doctor
+    options:
+      members:
+        - doctor
+        - main
+
+::: autonomous_ia.registry
+    options:
+      members:
+        - TOOLS
+        - main
+
+::: autonomous_ia.lifecycle
+    options:
+      members:
+        - adapter_app
+        - app_is_open
+        - ensure_open
+        - close
+
+::: autonomous_ia.lock
+    options:
+      members:
+        - desktop_lock
+        - DesktopBusy
+
+::: autonomous_ia.status
+    options:
+      members:
+        - update
+        - read
+        - ensure_overlay
+        - hide_for_capture
+        - action_phrase
+
 ## Safety, stop, and redaction
 
 ::: autonomous_ia.stop

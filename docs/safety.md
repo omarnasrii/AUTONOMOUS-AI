@@ -54,6 +54,15 @@ With `AUTONOMOUS_IA_VISION=1` and the `VISION_*` variables set, the tool sends a
 screenshot to that provider for an optional check. The deterministic checks keep
 the final say. Leave vision off to keep screenshots local.
 
+## Desktop lock and overlay
+
+- **One run at a time.** A lock file in `/tmp/autonomous-ia/` blocks a second
+  automation run. The second run returns `stage: blocked` and does not touch the
+  desktop.
+- **Status overlay.** When PySide6 and `layer-shell-qt` are present, a
+  click-through glow and a plain-language phrase appear while a run works.
+  Captures hide it first. `AUTONOMOUS_IA_OVERLAY=0` disables it.
+
 ## Limits
 
 - A wrong click reaches the desktop. The stop guard is not a sandbox.

@@ -14,7 +14,8 @@ This file is read automatically when OpenCode starts in this directory.
    - Document pipeline (tp, plan, run-tp, md2pdf, build-report, pandoc)
    - TP plan runner: validate, run, author, replay, lint
    - Planner loop: `autonomous-plan` (model plans the steps)
-   - Safety: stop file, destructive-action check, stale-window check, redaction
+   - Conductor workflow: `autonomous task`, `autonomous doctor`, `autonomous status`
+   - Safety: stop file, destructive-action check, stale-window check, redaction, desktop lock, overlay
    - Evidence records and the report gate
    - Pointer control helper (control.py)
    - Decision order for automation tasks
@@ -24,6 +25,28 @@ This file is read automatically when OpenCode starts in this directory.
 3. **docs/automation/app-guide.md** — Per-app strategies (Packet Tracer, MySQL Workbench, terminals, browsers, VS Code, LibreOffice)
 
 4. **docs/safety.md** — Stop, confirm, and secret rules.
+
+5. **docs/scripts/task.md** — The conductor workflow and tool routing.
+
+## Agent Tool Routing (automatic)
+
+Do not wait for the user to name a command. For any report, TP, capture, or
+build request:
+
+1. Call the plugin tool `autonomous_task` with a report folder such as
+   `tps/<name>`. The CLI equivalent is `autonomous task --report tps/<name>`.
+2. If it returns stage `needs_plan`: read `input/`, write `plan.json` in the
+   report folder, and call `autonomous_task` again.
+3. If it returns `needs_approval`: ask the user once. Call again with
+   `allowDestructive: true` or `--allow-destructive`.
+4. If it returns `lint_failed`: fix `rapport.md`, then call again. It resumes at
+   lint without overwriting the report.
+5. If it returns `app_error` or a missing tool: call `autonomous_doctor`, fix
+   the reported item, then retry.
+6. If it returns `done`: report the PDF and DOCX paths from the result.
+
+For one-off or low-level work, keep using `run_tp`, `tp_plan_validate`,
+`tp_run_plan`, `tp_lint_report`, `autonomous-shot`, and the other commands.
 
 ## Project Purpose
 
@@ -54,9 +77,14 @@ Automation toolkit for school TPs (travaux pratiques):
 | `autonomous-tp replay --run DIR/run.json` | Re-check the figures of a past run. |
 | `autonomous-tp lint --report DIR` | Report violations as JSON. |
 | `autonomous-plan --goal "..." --app <name>` | Light model loop: observe, read command lines, run them. |
+| `autonomous task --report DIR` | Run or resume the whole workflow for a report folder. |
+| `autonomous doctor` | Check setup: tools, backends, accessibility, cheatsheet, input, lock. |
+| `autonomous status --report DIR` | Show task state and next action. |
+| `autonomous tools` | Print the tool catalog as JSON. |
 
 `scripts/code2img` and `scripts/term2img` are local image helpers. The OpenCode
-plugin adds the tools `run_tp`, `tp_plan_validate`, `tp_run_plan`, and
+plugin adds the tools `autonomous_task`, `autonomous_doctor`,
+`autonomous_status`, `run_tp`, `tp_plan_validate`, `tp_run_plan`, and
 `tp_lint_report`.
 
 ## Safety and stop
@@ -69,8 +97,12 @@ plugin adds the tools `run_tp`, `tp_plan_validate`, `tp_run_plan`, and
   set `AUTONOMOUS_IA_ALLOW_DESTRUCTIVE=1`.
 - A pixel click fails when the window moved since the last observation.
 - Error text redacts key values. Keys come from the environment only.
+- One run holds a desktop lock. A second run stops with stage `blocked`.
+- The optional overlay shows a plain-language status phrase. Captures hide it.
+  Set `AUTONOMOUS_IA_OVERLAY=0` to turn it off.
 - `autonomous-plan` needs `PLANNER_API_URL`, `PLANNER_API_KEY`, and
-  `PLANNER_MODEL`. Read `docs/scripts/plan.md` and `docs/safety.md`.
+  `PLANNER_MODEL`. Read `docs/scripts/plan.md`, `docs/scripts/task.md`, and
+  `docs/safety.md`.
 
 ## OpenCode Plugins & Skills (configured)
 
@@ -152,17 +184,17 @@ Never ask the user to name a command.
 
 ### "Make me a report for TP X"
 Read `input/` for the brief and the reference data. If the brief is missing,
-ask the user. Read the goal, then run the whole pipeline with one command. It
-creates the source, launches each app, captures validated screenshots, retries
-after each auto-fix, builds PDF/DOCX into `output/`, and prints the paths.
-Read machine values (ports, database, container) from the cheatsheet.
+ask the user. Read machine values (ports, database, container) from the
+cheatsheet.
 
-An OpenCode plugin exposes this pipeline as a native tool, `run_tp`. Prefer
-the tool over shelling out. It takes the same inputs and returns the paths.
+Start with `autonomous_task` on a report folder such as `tps/<name>`. Follow the
+routing steps above. For a simple scripted run, `run_tp` remains available as a
+native tool.
 
 ### "Make a TP report with a proof for each step"
-Write a plan and run it. The plan states the consignes, the actions, and the
-checks that prove each capture. Validate first, then run, then author:
+Write `plan.json` in the report folder, then call `autonomous_task`. The
+conductor validates, opens the app, runs the plan, authors, lints, builds, and
+replays. It resumes after a lint fix. The low-level commands remain available:
 
 ```bash
 autonomous-tp validate --plan plan.json
@@ -171,9 +203,8 @@ autonomous-tp author --plan plan.json --report tps/<name>
 ```
 
 A figure enters the report only when its evidence record passes. Do not paste a
-result that no capture shows. Prefer the plugin tools `tp_plan_validate`,
-`tp_run_plan`, and `tp_lint_report` over shelling out. Read
-`docs/scripts/tp.md` and `docs/evidence.md` before the first plan.
+result that no capture shows. Read `docs/scripts/tp.md`, `docs/scripts/task.md`,
+and `docs/evidence.md` before the first plan.
 
 ### "Do it with the model"
 When the user asks for a model-driven run, use

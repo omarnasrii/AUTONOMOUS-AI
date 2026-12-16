@@ -20,7 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import verifier, vision
+from . import status, verifier, vision
 from .config import Config
 from .errors import CaptureError
 from .process import run
@@ -354,6 +354,7 @@ def shot(
     out = out_dir / f"{name}.png"
     if out.exists() and not force:
         raise CaptureError(f"File exists: {out}. Use --force to overwrite.")
+    status.ensure_overlay()
 
     # For CDP validation, we need a fixer instance
     fixer = None
@@ -368,10 +369,12 @@ def shot(
 
     for attempt in range(max_retries if validate else 1):
         # --- Capture ---
-        if validate:
-            _capture_stable(mode, app_name, out, caption)
-        else:
-            _capture(mode, app_name, out, caption)
+        status.update("working", "Taking a screenshot")
+        with status.hide_for_capture():
+            if validate:
+                _capture_stable(mode, app_name, out, caption)
+            else:
+                _capture(mode, app_name, out, caption)
 
         # --- Validate file ---
         if not validate_image_file(out):
@@ -379,6 +382,7 @@ def shot(
 
         # --- Validation ---
         if not validate:
+            status.update("done", f"Screenshot saved as {name}")
             return out
 
         print(f"  Validating screenshot (attempt {attempt+1}/{max_retries})...")
@@ -425,6 +429,7 @@ def shot(
                 all_fixes_applied.extend(fixer.fixes_applied if hasattr(fixer, 'fixes_applied') else [])
             if cdp_clean and verdict.passed:
                 write_evidence(out, app_name, verdict, final_error_category, all_fixes_applied, attempt)
+                status.update("done", f"Screenshot saved as {name}")
                 return out
             if attempt < max_retries - 1:
                 time.sleep(2)
@@ -432,6 +437,7 @@ def shot(
 
         if verdict.passed:
             write_evidence(out, app_name, verdict, final_error_category, all_fixes_applied, attempt)
+            status.update("done", f"Screenshot saved as {name}")
             return out
 
         if app_name and final_error_category:
@@ -455,8 +461,10 @@ def shot(
         write_evidence(out, app_name, last_verdict, final_error_category, all_fixes_applied, max_retries - 1)
     reason = f"Screenshot failed validation after {max_retries} attempts: {out}"
     if strict:
+        status.update("error", "The screenshot did not pass the checks", step=None, total=None)
         raise RuntimeError(reason)
     print(f"  WARNING: {reason} (best effort, image kept)")
+    status.update("done", "Screenshot saved (best effort)")
     return out
 
 
@@ -510,23 +518,25 @@ def main(argv=None):
     mode = "auto" if args.auto else "full" if args.full else "interactive"
     roi = tuple(args.roi) if args.roi else None
     masks = [tuple(region) for region in args.mask] if args.mask else None
+    from .lock import desktop_lock
     try:
-        shot(
-            args.name,
-            mode,
-            args.auto,
-            args.dir or Config.load().figures_dir,
-            validate=args.validate,
-            max_retries=args.max_retries,
-            cdp_port=args.cdp_port,
-            force=args.force,
-            strict=not args.best_effort,
-            caption=args.caption,
-            baseline=args.baseline,
-            roi=roi,
-            expected_text=args.expected_text,
-            mask_regions=masks,
-        )
+        with desktop_lock("screenshot"):
+            shot(
+                args.name,
+                mode,
+                args.auto,
+                args.dir or Config.load().figures_dir,
+                validate=args.validate,
+                max_retries=args.max_retries,
+                cdp_port=args.cdp_port,
+                force=args.force,
+                strict=not args.best_effort,
+                caption=args.caption,
+                baseline=args.baseline,
+                roi=roi,
+                expected_text=args.expected_text,
+                mask_regions=masks,
+            )
     except RuntimeError as exc:
         sys.exit(str(exc))
 

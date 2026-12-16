@@ -27,6 +27,7 @@ nav:
       - MySQL Workbench: automation/mysql-workbench.md
       - Terminals: automation/terminals.md
   - Scripts Reference:
+      - task: scripts/task.md
       - run-tp: scripts/run-tp.md
       - tp: scripts/tp.md
       - plan: scripts/plan.md

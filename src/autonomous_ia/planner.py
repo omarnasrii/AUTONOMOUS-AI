@@ -13,11 +13,12 @@ import shlex
 import sys
 from dataclasses import dataclass, field
 
-from . import providers
+from . import providers, status
 from .backends.base import Action, Capability, Observation
 from .cheatsheet import get_app_config
 from .controller import Budget, Controller
-from .errors import StopError
+from .errors import StopError, ToolError
+from .lock import desktop_lock
 from .session import Session
 from .stop import install_signal_handlers, restore_signal_handlers
 from .tp import build_backends
@@ -144,13 +145,18 @@ def run_goal(goal: str, session: Session, ask, out_dir: str = "figures",
     controller = Controller(session, budget, out_dir=out_dir, log=log,
                             allow_destructive=allow_destructive)
     last_error = None
+    status.ensure_overlay()
+    status.update("thinking", "Thinking about what to do next")
 
     for turn in range(1, max_turns + 1):
         result.turns = turn
+        status.update("thinking", "Thinking about what to do next")
         try:
             session.guard.check()
+            status.update("working", "Looking at the screen")
             observation = session.observe({Capability.SCREENSHOT})
         except StopError as exc:
+            status.update("waiting", "Stopping as you asked", step=None, total=None)
             result.reason = f"stopped: {exc}"
             return result
         image = observation.screenshot.read_bytes() if observation.screenshot else None
@@ -158,6 +164,7 @@ def run_goal(goal: str, session: Session, ask, out_dir: str = "figures",
         try:
             reply = ask(prompt, image)
         except Exception as exc:  # noqa: BLE001 - report a model error
+            status.update("error", "I could not reach the model", step=None, total=None)
             result.reason = f"model error: {exc}"
             return result
 
@@ -175,6 +182,7 @@ def run_goal(goal: str, session: Session, ask, out_dir: str = "figures",
             continue
 
         if summary is not None:
+            status.update("done", "Finished — the task is done", step=None, total=None)
             result.success = True
             result.summary = summary
             result.reason = ""
@@ -194,6 +202,7 @@ def run_goal(goal: str, session: Session, ask, out_dir: str = "figures",
             return result
         last_error = turn_result.reason
 
+    status.update("error", "I could not finish the task in time", step=None, total=None)
     result.reason = f"no done after {max_turns} turns"
     return result
 
@@ -219,11 +228,14 @@ def main(argv=None):
     session.guard.reset()
     previous_handlers = install_signal_handlers(session.guard)
     try:
-        result = run_goal(
-            args.goal, session, ask, out_dir=args.out,
-            max_turns=args.max_turns,
-            allow_destructive=True if args.allow_destructive else None,
-        )
+        with desktop_lock("planner"):
+            result = run_goal(
+                args.goal, session, ask, out_dir=args.out,
+                max_turns=args.max_turns,
+                allow_destructive=True if args.allow_destructive else None,
+            )
+    except ToolError as exc:
+        sys.exit(str(exc))
     finally:
         session.cleanup()
         restore_signal_handlers(previous_handlers)

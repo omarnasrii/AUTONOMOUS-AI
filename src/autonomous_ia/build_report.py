@@ -28,6 +28,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from . import status
 from .process import run
 from .report import convert, logo_path
 
@@ -103,6 +104,9 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
     figures = directory / "figures"
     capture = directory / "capture.sh"
     pngs = []
+    if not dry_run:
+        status.ensure_overlay()
+        status.update("working", "Building the PDF and Word files")
 
     # Lint the report source. Warn by default, block only in strict mode.
     from .report_lint import check, lint_file
@@ -226,6 +230,8 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         docx_src.unlink(missing_ok=True)
         pdf_src.unlink(missing_ok=True)
 
+    if not dry_run:
+        status.update("done", "Finished — your report is ready", step=None, total=None)
     outputs = [docx_dst, pdf_dst, *pngs]
     say(f"\nbuilt in {directory}")
     say(f"outputs copied to {output_dir}")

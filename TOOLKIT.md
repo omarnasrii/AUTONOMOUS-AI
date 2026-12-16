@@ -420,6 +420,11 @@ The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 - Error text passes through `redact()`. Keys come from the environment only.
 - `autonomous-plan` runs a light model loop. Set `PLANNER_API_URL`,
   `PLANNER_API_KEY`, and `PLANNER_MODEL`. See `docs/scripts/plan.md`.
+- `autonomous task --report DIR` runs the whole workflow: check plan, open app,
+  capture, author, lint, build, replay. `autonomous doctor` checks the setup.
+- One run holds a desktop lock. A second run stops with a clear message.
+- The optional overlay shows a status phrase while a run works. Captures hide
+  it. Set `AUTONOMOUS_IA_OVERLAY=0` to turn it off. See `docs/scripts/task.md`.
 - Full rules: `docs/safety.md` and `SECURITY.md`.
 
 ## Folder layout
@@ -428,6 +433,7 @@ The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 |---|---|
 | `TOOLKIT.md` | This reference file. |
 | `autonomous-run-tp` | Whole pipeline in one step: source, launch, validated capture, PDF/DOCX. |
+| `autonomous` | Unified CLI: `autonomous task`, `autonomous doctor`, `autonomous status`, `autonomous tools`, and the other tools. |
 | `autonomous-tp` | Plan runner: validate, run, author, replay, lint. Writes evidence and a manifest. |
 | `autonomous-plan` | Light model planning loop: observe, command lines, controller. |
 | `autonomous-md2pdf` | Markdown to PDF converter (A4, page numbers). |

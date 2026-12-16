@@ -70,6 +70,9 @@ running instance really answers on that port.
 | `XDG_CONFIG_HOME` | a path | Change the config file location. |
 | `AUTONOMOUS_IA_STOP_FILE` | a path | Stop sentinel file. Default: `/tmp/autonomous-ia.stop`. |
 | `AUTONOMOUS_IA_ALLOW_DESTRUCTIVE` | `1` | Allow destructive actions such as delete or erase. |
+| `AUTONOMOUS_IA_OVERLAY` | `0` to disable | Turn the desktop status overlay off. |
+| `AUTONOMOUS_IA_STATE_DIR` | a path | Folder for status, overlay, and lock files. Default: `/tmp/autonomous-ia`. |
+| `AUTONOMOUS_IA_LOCK_FILE` | a path | Desktop lock path. |
 | `AUTONOMOUS_IA_LINT` | `warn` (default), `strict`, `off` | Report lint mode for `build-report`. `strict` blocks the build. |
 | `AUTONOMOUS_IA_VISION` | `1` | Turn on the optional vision check. It can only add a failure. |
 | `VISION_API_URL`, `VISION_API_KEY`, `VISION_MODEL` | provider values | Vision endpoint. Keep the key in the environment, never in a file. |

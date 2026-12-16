@@ -51,7 +51,7 @@ def test_plan_actions_map_every_step(tmp_path):
     assert actions[5].expect[0].kind == "text_present"
 
 
-def test_run_step_needs_an_adapter():
+def test_run_step_maps_to_a_command_action():
     plan = TpPlan(
         title="T",
         consignes=[
@@ -62,8 +62,26 @@ def test_run_step_needs_an_adapter():
             )
         ],
     )
-    with pytest.raises(ValueError, match="needs an app adapter"):
-        tp.plan_actions(plan)
+    actions = tp.plan_actions(plan)
+    assert actions[0].kind == "run"
+    assert actions[0].value == "show vlan"
+
+
+def test_open_step_maps_to_an_open_action():
+    plan = TpPlan(
+        title="T",
+        consignes=[
+            Consigne(
+                id="1", title="c",
+                steps=[Step(action="open", app="konsole", target={"cd": "/tmp"})],
+                evidence=["x"],
+            )
+        ],
+    )
+    actions = tp.plan_actions(plan)
+    assert actions[0].kind == "open"
+    assert actions[0].target == "konsole"
+    assert "/tmp" in actions[0].value
 
 
 def test_app_config_rejects_two_apps():

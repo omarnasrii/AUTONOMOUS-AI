@@ -67,6 +67,7 @@ autonomous-control = "autonomous_ia.cli:control"
 autonomous-run-tp = "autonomous_ia.cli:run_tp"
 autonomous-tp = "autonomous_ia.cli:tp"
 autonomous-plan = "autonomous_ia.cli:plan"
+autonomous = "autonomous_ia.cli:autonomous"
 
 [project.urls]
 Homepage = "https://github.com/omarnasrii/AUTONOMOUS-AI"
@@ -84,4 +85,4 @@ pythonpath = ["src"]
 source = ["autonomous_ia"]
 
 [tool.setuptools.package-data]
-autonomous_ia = ["templates/*.md", "templates/*.png"]
+autonomous_ia = ["templates/*.md", "templates/*.png", "*.qml"]

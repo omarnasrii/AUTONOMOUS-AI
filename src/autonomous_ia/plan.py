@@ -9,7 +9,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-ACTIONS = ("focus", "click", "type", "key", "scroll", "wait", "run", "capture")
+ACTIONS = ("focus", "click", "type", "key", "scroll", "wait", "run", "open", "capture")
 ASSERTION_KINDS = (
     "file_valid",
     "min_size",
@@ -43,6 +43,7 @@ class Step:
     name: str | None = None
     timeout_s: float = 10.0
     expect: list[Assertion] = field(default_factory=list)
+    app: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict) -> Step:
@@ -58,6 +59,7 @@ class Step:
             name=data.get("name"),
             timeout_s=float(data.get("timeout_s", 10.0)),
             expect=expect,
+            app=data.get("app"),
         )
 
 
@@ -144,6 +146,8 @@ def validate_plan(plan: TpPlan) -> None:
                 )
             if step.action == "run" and not (step.cmd or "").strip():
                 raise ValueError(f"{where}: run needs a cmd")
+            if step.action == "open" and not (step.app or "").strip():
+                raise ValueError(f"{where}: open needs an app")
             if step.action != "capture":
                 continue
             name = step.name or ""

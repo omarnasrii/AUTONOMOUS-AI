@@ -29,6 +29,9 @@ task. The agent runs the commands below.
 | `autonomous-build-report .` | Regenerate figures and build PDF and DOCX. |
 | `autonomous-tp run --plan plan.json` | Run a plan: validated figures, evidence, report. |
 | `autonomous-plan --goal "..." --app <name>` | Let a model plan the actions in a loop. |
+| `autonomous task --report DIR` | Run or resume the whole workflow for a report folder. |
+| `autonomous doctor` | Check the setup before a run. |
+| `autonomous status --report DIR` | Show the saved task state. |
 | `autonomous-control X Y` | Move the pointer and click. |
 
 ## Requirements

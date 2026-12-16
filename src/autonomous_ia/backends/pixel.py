@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import ClassVar
 
-from .. import control
+from .. import control, status
 from ..errors import ToolError
 from . import atspi
 from .base import (
@@ -170,7 +170,8 @@ class PixelBackend:
         self.focus()
         self.capture_dir.mkdir(parents=True, exist_ok=True)
         path = self.capture_dir / "active.png"
-        capture_active(str(path))
+        with status.hide_for_capture():
+            capture_active(str(path))
         self.rect = self._window_rect()
         return Observation(
             app=self.window_class,

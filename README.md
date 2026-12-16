@@ -247,6 +247,10 @@ The tool moves the real pointer and sends keys. The guards limit the risk:
   observation.
 - **Secrets are redacted.** Provider and OCR error text replaces key values and
   tokens with `[redacted]`. Keys come from the environment at call time.
+- **One run at a time.** A desktop lock blocks a second automation run.
+- **Optional overlay.** A click-through status glow shows a plain-language
+  phrase while a run works. Captures hide it first. Set
+  `AUTONOMOUS_IA_OVERLAY=0` to turn it off.
 
 Read [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/) and
 [SECURITY.md](SECURITY.md).
@@ -257,6 +261,10 @@ Read [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/) and
 
 | Command | What it does |
 |---|---|
+| `autonomous task --report DIR` | Run or resume the whole workflow: check plan, open app, capture, author, lint, build, replay. |
+| `autonomous doctor` | Check desktop tools, backends, accessibility, cheatsheet, input, lock, and overlay. |
+| `autonomous status --report DIR` | Show the saved task state and next action. |
+| `autonomous tools` | List all tools as JSON. |
 | `autonomous-run-tp --title "T" --steps '[...]'` | Legacy full pipeline: report, capture, PDF/DOCX. Returns JSON. |
 | `autonomous-new-report "Title"` | Create the Markdown template and `capture.sh`, then open the editor. |
 | `autonomous-shot [name]` | Interactive region capture into `figures/`. |
@@ -275,8 +283,12 @@ Read [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/) and
 | `autonomous-tp lint --report DIR` | Report violations as JSON. |
 | `autonomous-plan --goal "..." --app <name>` | Light model loop on the shared controller. |
 
-Add `--allow-destructive` to `autonomous-tp run` or `autonomous-plan` to allow
-actions that the safety check refuses.
+Add `--allow-destructive` to `autonomous task`, `autonomous-tp run`, or
+`autonomous-plan` to allow actions that the safety check refuses.
+
+The OpenCode plugin exposes `autonomous_task`, `autonomous_doctor`, and
+`autonomous_status` so the agent picks the workflow without the user naming a
+command. Read [task](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/task/).
 
 `scripts/code2img` and `scripts/term2img` render code and terminal output as
 PNG figures.
@@ -421,6 +433,14 @@ and [per-app guide](https://omarnasrii.github.io/AUTONOMOUS-AI/automation/app-gu
 
 ```
 src/autonomous_ia/
+├── conductor.py     unified workflow: plan, app lifecycle, author, lint, build, replay
+├── registry.py      unified CLI and tool catalog (autonomous)
+├── doctor.py        preflight checks for tools, backends, cheatsheet, input
+├── lifecycle.py     open and close the app for a plan
+├── lock.py          single-run desktop lock
+├── status.py        status file, overlay start, capture hiding
+├── overlay.py       optional Qt/QML status overlay (KDE Wayland)
+├── overlay.qml      click-through status glow and phrase pill
 ├── tp.py            plan pipeline: validate, run, author, replay, lint
 ├── plan.py          plan schema and validation
 ├── planner.py       light model planning loop (autonomous-plan)
@@ -454,7 +474,7 @@ src/autonomous_ia/
 scripts/             code2img, term2img, local TP helpers
 tests/               unit tests
 docs/                documentation site
-.opencode/plugins/   OpenCode tools: run_tp, tp_plan_validate, tp_run_plan, tp_lint_report
+.opencode/plugins/   OpenCode tools: autonomous_task, autonomous_doctor, autonomous_status, run_tp, tp_plan_validate, tp_run_plan, tp_lint_report
 input/               your TP data (consignes, references) - content not committed
 output/              generated reports (PDF, DOCX) - content not committed
 tps/                 report source per run - content not committed
@@ -496,6 +516,7 @@ Remove a stale `build/` folder first if a container owns it.
 
 - [Quickstart](https://omarnasrii.github.io/AUTONOMOUS-AI/quickstart/)
 - [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/)
+- [Agent task workflow](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/task/)
 - [Automation guide](https://omarnasrii.github.io/AUTONOMOUS-AI/automation/decision-order/)
 - [tp plan runner](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/)
 - [Planner](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/plan/)

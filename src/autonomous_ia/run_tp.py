@@ -20,7 +20,10 @@ from pathlib import Path
 
 from slugify import slugify
 
+from . import status
 from .cheatsheet import get_app_config
+from .errors import ToolError
+from .lock import desktop_lock
 
 # Actions the pipeline understands.
 ACTIONS = ("open", "capture", "execute", "wait")
@@ -130,6 +133,71 @@ def run_script(script, cwd, timeout_s: float = 300):
     return proc.returncode, log, timed_out
 
 
+def build_plan(title: str, desc: str, steps: list[dict], validate: bool = False):
+    """Convert legacy steps into a TpPlan with open, run, wait, and capture steps."""
+    from .plan import Assertion, Consigne, Step, TpPlan
+
+    apps: dict[str, dict] = {}
+    app_order: list[str] = []
+    consignes: list[Consigne] = []
+    pending: list[Step] = []
+
+    def touch_app(step: dict) -> str:
+        app = step.get("app", "")
+        if app not in apps:
+            apps[app] = {"name": app}
+            app_order.append(app)
+        entry = apps[app]
+        if step.get("cdp_port"):
+            entry["cdp_port"] = step["cdp_port"]
+        if step.get("profile"):
+            entry["profile"] = step["profile"]
+        if step.get("cd"):
+            entry["working_dir"] = step["cd"]
+        if step.get("file"):
+            entry["project_path"] = step["file"]
+        if step.get("url"):
+            entry["url"] = step["url"]
+        return app
+
+    counter = 0
+    for step in steps:
+        action = step.get("action")
+        if action == "open":
+            app = touch_app(step)
+            options = {k: v for k, v in step.items() if k not in ("action", "app")}
+            pending.append(Step(action="open", app=app, target=options))
+        elif action == "wait":
+            pending.append(Step(action="wait", timeout_s=float(step.get("seconds", 2))))
+        elif action == "execute":
+            pending.append(Step(action="run", cmd=step["cmd"], timeout_s=300.0))
+        elif action == "capture":
+            app = touch_app(step)
+            counter += 1
+            name = step.get("name") or f"step{counter}"
+            strict = bool(validate or step.get("validate"))
+            expect = [Assertion("no_error_phrase")] if strict else [Assertion("not_blank")]
+            pending.append(Step(action="capture", app=app, name=name, expect=expect))
+            consignes.append(Consigne(
+                id=str(len(consignes) + 1),
+                title=f"Capture {name}",
+                steps=pending,
+                evidence=[name],
+            ))
+            pending = []
+    if not consignes:
+        raise ValueError("run-tp needs at least one capture step")
+    if pending:
+        consignes[-1].steps.extend(pending)
+    return TpPlan(
+        title=title,
+        description=desc,
+        consignes=consignes,
+        apps=[apps[name] for name in app_order],
+        version=1,
+    )
+
+
 def run_tp(
     title: str,
     desc: str = "",
@@ -141,7 +209,11 @@ def run_tp(
     dry_run: bool = False,
     force: bool = False,
 ) -> dict:
-    """Run a full TP automation. Return a dict with the output paths."""
+    """Run a full TP automation through the shared plan engine."""
+    from . import build_report, tp
+    from .controller import Budget
+    from .plan import dump_plan
+
     steps = list(steps or [])
     validate_steps(steps)
     apply_cheatsheet_defaults(steps)
@@ -150,13 +222,11 @@ def run_tp(
     slug = slugify(title) or "tp"
     stem = f"{slug}-{today}"
 
-    # Report source directory.
     if work_dir:
         report_dir = Path(work_dir).resolve() / stem
     else:
         report_dir = Path.cwd() / "tps" / stem
 
-    # Never overwrite a report source by accident. It holds the written text.
     md_path = report_dir / "rapport.md"
     if md_path.exists() and not force:
         return {
@@ -169,7 +239,6 @@ def run_tp(
         }
     report_dir.mkdir(parents=True, exist_ok=True)
 
-    # Output directory for the PDF and DOCX.
     if output_dir:
         out_dir = Path(output_dir).resolve()
     else:
@@ -179,79 +248,58 @@ def run_tp(
     figures_dir = report_dir / "figures"
     figures_dir.mkdir(exist_ok=True)
 
-    # 1. Generate rapport.md.
-    md_path.write_text(generate_report_md(title, desc, steps, today), encoding="utf-8")
+    try:
+        plan = build_plan(title, desc, steps, validate)
+    except ValueError as exc:
+        return {"success": False, "error": str(exc), "report_dir": str(report_dir)}
+    plan_path = report_dir / "plan.json"
+    plan_path.write_text(dump_plan(plan), encoding="utf-8")
 
-    # 2. Generate capture.sh.
     capture_path = report_dir / "capture.sh"
-    capture_content = generate_capture_sh(steps, validate, max_retries)
-    capture_path.write_text(capture_content, encoding="utf-8")
-    capture_path.chmod(0o755)
-
     if dry_run:
+        md_path.write_text(generate_report_md(title, desc, steps, today), encoding="utf-8")
+        capture_content = generate_capture_sh(steps, validate, max_retries)
+        capture_path.write_text(capture_content, encoding="utf-8")
+        capture_path.chmod(0o755)
         return {
             "success": True,
             "dry_run": True,
             "title": title,
             "report_dir": str(report_dir),
+            "plan": str(plan_path),
             "capture_script": capture_content,
         }
+    capture_path.unlink(missing_ok=True)
 
-    # 3. Run capture.sh. Stream the output so the caller can show progress.
-    print(f"[step] run capture: {capture_path}", flush=True)
-    returncode, log, timed_out = run_script(capture_path, report_dir, timeout_s=300)
-    if timed_out:
-        return {
-            "success": False,
-            "error": "capture.sh timed out",
-            "report_dir": str(report_dir),
-            "log": "\n".join(log[-30:]),
-        }
-    if returncode != 0:
-        return {
-            "success": False,
-            "error": "capture.sh failed",
-            "report_dir": str(report_dir),
-            "log": "\n".join(log[-30:]),
-        }
-
-    # 3b. Collect the evidence records that the capture step wrote.
-    from .evidence import read_evidence, write_evidence
-
-    records = []
-    for sidecar in sorted(figures_dir.glob("*.evidence.json")):
-        records.extend(read_evidence(sidecar))
-    if records:
-        write_evidence(report_dir / "evidence.jsonl", records)
-
-    # 4. Build the PDF and DOCX. The output name is the title slug, replaced
-    #    on every run.
-    print("[step] build: pdf + docx", flush=True)
-    build = subprocess.run(
-        [
-            sys.executable, "-m", "autonomous_ia.build_report",
-            str(report_dir),
-            "--output-dir", str(out_dir),
-            "--name", slug,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
+    status.ensure_overlay()
+    status.update("working", "Running the steps and taking the screenshots",
+                  step=None, total=None, report=str(report_dir))
+    result = tp.run_plan(
+        plan, out_dir=str(figures_dir), report_dir=str(report_dir),
+        budget=Budget(max_retries_per_action=max(1, int(max_retries) + 1)),
+        log=print, allow_destructive=None, finish=True,
     )
-    if build.returncode != 0:
+    if not result.get("success"):
         return {
             "success": False,
-            "error": "build-report failed",
+            "error": result.get("reason", "the plan stopped"),
             "report_dir": str(report_dir),
-            "log": (build.stderr or build.stdout).strip(),
+            "steps": result.get("steps"),
         }
 
-    # 5. Collect the results and any warning.
+    status.update("working", "Building the PDF and Word files", step=None, total=None)
+    try:
+        build_report.build(str(report_dir), quiet=True, output_dir=str(out_dir), name=slug)
+    except (SystemExit, ToolError, OSError, ValueError) as exc:
+        status.update("error", "Something went wrong while building the files", step=None, total=None)
+        return {
+            "success": False,
+            "error": f"build failed: {exc}" if str(exc) else "build failed",
+            "report_dir": str(report_dir),
+        }
     pdf = out_dir / f"{slug}.pdf"
     docx = out_dir / f"{slug}.docx"
     figures = sorted(figures_dir.glob("*.png"))
-
     warnings = []
     if not figures:
         warnings.append("no figures were captured")
@@ -260,7 +308,7 @@ def run_tp(
             figure_name = step.get("name")
             if figure_name and not (figures_dir / f"{figure_name}.png").is_file():
                 warnings.append(f"figure missing: {figure_name}")
-
+    status.update("done", "Finished — your report is ready", step=None, total=None)
     return {
         "success": True,
         "title": title,
@@ -269,7 +317,7 @@ def run_tp(
         "docx": str(docx) if docx.is_file() else None,
         "figures": [str(f) for f in figures],
         "warnings": warnings,
-        "log": "\n".join(log[-40:]),
+        "log": "",
     }
 
 
@@ -487,17 +535,20 @@ def main(argv=None):
         sys.exit(f"Invalid --steps JSON: {exc}")
 
     try:
-        result = run_tp(
-            title=args.title,
-            desc=args.desc,
-            steps=steps,
-            validate=args.validate,
-            max_retries=args.max_retries,
-            output_dir=args.output_dir,
-            work_dir=args.work_dir,
-            dry_run=args.dry_run,
-            force=args.force,
-        )
+        with desktop_lock(f"run-tp {args.title}"):
+            result = run_tp(
+                title=args.title,
+                desc=args.desc,
+                steps=steps,
+                validate=args.validate,
+                max_retries=args.max_retries,
+                output_dir=args.output_dir,
+                work_dir=args.work_dir,
+                dry_run=args.dry_run,
+                force=args.force,
+            )
+    except ToolError as exc:
+        sys.exit(str(exc))
     except (TypeError, ValueError) as exc:
         sys.exit(f"Invalid steps: {exc}")
 

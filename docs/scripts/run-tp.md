@@ -1,7 +1,9 @@
 # run-tp
 
-Legacy full pipeline. For new work with proof per step, prefer `autonomous-tp`
-or `autonomous-plan`.
+Legacy full pipeline. It converts the steps into `plan.json` and runs the shared
+plan engine, so the lock, status, evidence, author, lint, and build paths are the
+same. For new work with proof per step, prefer `autonomous-tp` or
+`autonomous-plan`.
 
 Run a full TP automatically: create report, capture screenshots, build PDF/DOCX.
 
