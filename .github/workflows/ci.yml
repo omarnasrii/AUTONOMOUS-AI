@@ -70,6 +70,11 @@ jobs:
         with:
           path: site
           name: github-pages-${{ github.run_attempt }}
+      # The artifact list can lag behind the upload. Give the service time to
+      # index the Pages artifact before deploy-pages lists it.
+      - name: Wait for the Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: sleep 5
       - name: Deploy to GitHub Pages
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         id: deployment
