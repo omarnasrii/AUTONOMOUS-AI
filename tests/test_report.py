@@ -73,3 +73,25 @@ def test_module_runs_as_script(tmp_path):
     finally:
         sys.argv = argv
     assert out.exists()
+
+
+def test_convert_typst_calls_pandoc(tmp_path, monkeypatch):
+    src = _write_source(tmp_path)
+    out = tmp_path / "t.pdf"
+    calls = []
+    monkeypatch.setattr(report.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(report, "run", lambda cmd, **kw: calls.append(cmd))
+    assert report.convert(str(src), str(out), engine="typst") == "typst"
+    assert calls[0][0] == "pandoc"
+    assert "--pdf-engine=typst" in calls[0]
+
+
+def test_convert_typst_needs_the_binary(tmp_path, monkeypatch):
+    src = _write_source(tmp_path)
+    monkeypatch.setattr(report.shutil, "which", lambda name: None)
+    try:
+        report.convert(str(src), str(tmp_path / "t.pdf"), engine="typst")
+    except SystemExit as exc:
+        assert "typst" in str(exc)
+    else:
+        raise AssertionError("expected SystemExit")

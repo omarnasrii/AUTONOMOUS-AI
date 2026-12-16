@@ -38,7 +38,7 @@ All tools are free and open source.
 | Tool | Version | Path |
 |---|---|---|
 | ydotool | 1.0.4 | `/usr/bin/ydotool` |
-| wtype | 0.4 | `/usr/bin/wtype` |
+| wtype | 0.4 | `/usr/bin/wtype` (installed, unusable here) |
 
 **ydotool** sends mouse and keyboard events through a uinput daemon. The daemon
 (`ydotoold`) runs as a user service and listens on `/run/user/1000/.ydotool_socket`.
@@ -72,10 +72,15 @@ ydotool key 28              # press Enter (keycode)
 ydotool key 125:1 125:0     # press Super (down:up)
 ```
 
-Relative moves need feedback to land on a target. Use the helper in
+Relative moves need a known start point. Use the helper in
 [Pointer control helper](#pointer-control-helper) below.
 
-**wtype** is the Wayland-native text tool. Prefer it for text.
+**wtype** is the Wayland-native text tool. **It does not work on this desktop.**
+KWin here lacks the virtual-keyboard protocol, and `wtype` prints
+`Compositor does not support the virtual keyboard protocol`. Use `ydotool` for
+text and keys. The pixel backend and `autonomous-tp` do this.
+
+The commands below are for a compositor that supports it:
 
 ```bash
 wtype "some text"           # type text
@@ -287,6 +292,18 @@ Output features: A4 page size, 20/16 mm margins, page numbers (`2 / 2`), styled
 tables, code blocks, and blockquotes. Relative image paths resolve against the
 input folder. Keep figures in `figures/`.
 
+#### Optional Typst engine
+
+`autonomous-md2pdf --typst report.md` uses pandoc with the typst PDF engine.
+It needs the `typst` binary and `pandoc`. Use it for reports with formulas.
+The default WeasyPrint engine keeps the report CSS.
+
+#### Docling for PDF input
+
+Install the optional extra with `pip install -e ".[input]"`. Then convert a
+PDF brief in `input/` with `docling input/<file>.pdf --to md`. The command
+is not part of the report pipeline.
+
 #### pandoc (other formats)
 
 Use pandoc for formats that `md2pdf` does not produce.
@@ -316,6 +333,35 @@ date: 2026-11-30
 ---
 ```
 
+#### Plan-driven TP: `autonomous-tp`
+
+Use this path when the TP needs several figures and a proof for each one. The
+plan states the consignes, the actions, and the checks that prove each capture.
+
+```bash
+autonomous-tp validate --plan plan.json                # reject a bad plan, start nothing
+autonomous-tp run --plan plan.json --report tps/tp3    # figures, evidence, run.json
+autonomous-tp author --plan plan.json --report tps/tp3 # rapport.md from passing evidence
+autonomous-tp replay --run tps/tp3/run.json            # re-check the figure hashes
+autonomous-tp lint --report tps/tp3                    # report violations as JSON
+```
+
+The runner picks a backend by capability: CDP when the app answers on its port,
+AT-SPI when the window is in the tree, then pixels (KWin focus plus a capture).
+It stops on a failed check, a repeated action, two actions without progress, the
+action budget, or the deadline. Keyboard input uses `ydotool`, because `wtype`
+does not work here.
+
+Each capture writes `figures/<name>.evidence.json`. The run writes
+`evidence.jsonl` and `run.json`. The author writes a figure only when its record
+passes and the file exists, and a result row only for a text check that passed.
+`build-report` rejects a failed record from `evidence.jsonl`, or from the
+figure sidecars when no `evidence.jsonl` exists. The `window_title` assertion
+compares the text with the real window title.
+
+OpenCode exposes the same path as the tools `tp_plan_validate`, `tp_run_plan`,
+and `tp_lint_report`.
+
 #### Gotchas
 
 - **wkhtmltopdf uses unpatched Qt here.** It silently ignores page numbers and
@@ -342,72 +388,25 @@ LibreOffice uses `hunspell-fr`.
 
 ## Pointer control helper
 
-`ydotool` has no absolute move. This helper moves in relative steps and measures
-the result, then corrects until on target. Save as `control.py`.
-
-It measures the pointer by diffing a pointer-less screenshot against one that
-includes the pointer. Save the two shots in a writable temp dir.
+The shipped module is `src/autonomous_ia/control.py`. Use it, do not copy it.
 
 ```python
-import os, subprocess, time
-from PIL import Image, ImageChops
-
-os.environ['QT_QPA_PLATFORM'] = 'wayland'
-_A = '/tmp/opencode/_a.png'
-_B = '/tmp/opencode/_b.png'
-
-def _snap(path, pointer):
-    args = ['spectacle', '-b', '-n', '-f']
-    if pointer:
-        args.append('-p')
-    args += ['-o', path]
-    subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.5)
-
-def cursor_pos():
-    _snap(_A, False); _snap(_B, True)
-    with Image.open(_A) as a, Image.open(_B) as b:
-        diff = ImageChops.difference(a.convert('RGB'), b.convert('RGB'))
-    red, green, blue = diff.split()
-    total = ImageChops.add(ImageChops.add(red, green), blue)
-    mask = total.point(lambda v: 255 if v > 60 else 0)   # keep 60 below 255
-    if mask.histogram()[255] < 6:
-        return None
-    box = mask.getbbox()
-    return (box[0], box[1]) if box else None      # arrow hotspot
-
-def move(dx, dy):
-    dx, dy = int(round(dx)), int(round(dy))
-    if dx or dy:
-        subprocess.run(['ydotool', 'mousemove', '-x', str(dx), '-y', str(dy)])
-
-def click():
-    subprocess.run(['ydotool', 'click', '0xC0'])
-
-def goto(tx, ty, cap=120, tol=8, max_iter=25):
-    for _ in range(25):
-        move(-1500, -1500)                    # park at top-left
-    time.sleep(0.3)
-    pos = cursor_pos() or (0, 0)
-    for _ in range(max_iter):
-        dx, dy = tx - pos[0], ty - pos[1]
-        if abs(dx) <= tol and abs(dy) <= tol:
-            return pos
-        move(max(-cap, min(cap, dx)), max(-cap, min(cap, dy)))
-        time.sleep(0.2)
-        pos = cursor_pos() or pos
-    return pos
+from autonomous_ia import control
+control.check_ydotoold()   # warn when the service is down
+control.goto(45, 325)      # move the pointer to screen (45, 325)
+control.click()            # left click
+control.move(10, 0)        # relative move
 ```
 
-Usage:
+**How `goto` works, and why.** Cursor detection reads the wrong position on this
+compositor: it returns a fixed screen row, so a feedback loop cannot converge.
+`goto` therefore parks the pointer past the top-left corner twice, then moves
+once by the target in screen pixels. ydotool moves 1:1 with no acceleration, so
+one move lands on target. Verify a click by its effect, not by the cursor.
 
-```python
-import control
-control.goto(45, 325)   # move pointer to Library icon
-control.click()
-```
+`cursor_pos()` still exists. Do not trust its result on this desktop.
 
-Requires `Pillow` (installed).
+The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 
 ## Folder layout
 
@@ -415,6 +414,7 @@ Requires `Pillow` (installed).
 |---|---|
 | `TOOLKIT.md` | This reference file. |
 | `autonomous-run-tp` | Whole pipeline in one step: source, launch, validated capture, PDF/DOCX. |
+| `autonomous-tp` | Plan runner: validate, run, author, replay, lint. Writes evidence and a manifest. |
 | `autonomous-md2pdf` | Markdown to PDF converter (A4, page numbers). |
 | `autonomous-build-report` | Rebuild a report folder from source. Enforces the storage rules. |
 | `scripts/code2img` | Source file to syntax-highlighted PNG. |
@@ -476,8 +476,25 @@ and the build removes them from the source folder.
 Turn on validation so no error image enters the report.
 
 - Add `--validate` to check the image for errors (OCR, needs tesseract).
+  Validation waits for two identical frames before it checks the image.
+- Add `--mask X Y W H` to ignore a volatile region in a visual regression
+  baseline. Repeat the flag for more regions. The visual regression check
+  needs `scikit-image` (install the `capture` extra). A missing package is a
+  failure, not a pass.
 - Add `--cdp-port <port>` for an Electron app. The tool then fixes the error
   through the app and retakes the image. It retries up to `--max-retries`.
+- Native apps get a small AT-SPI fix first: the tool clicks an allowlist
+  button inside a dialog or alert window only, such as OK, Close, or Retry,
+  before the retake.
+- Optional remote VLM check: set `AUTONOMOUS_IA_VISION=1` and the
+  `VISION_API_URL`, `VISION_API_KEY`, `VISION_MODEL` variables to an
+  OpenAI-compatible endpoint. No local model is needed. Low-confidence OCR
+  calls this endpoint for a second transcript. Set
+  `VISION_OCR_MIN_CONFIDENCE` to change the trigger (default `0.5`). A
+  provider error does not stop the capture.
+- OCR results are cached by image hash in
+  `~/.cache/autonomous-ia/ocr`. Set `AUTONOMOUS_IA_OCR_CACHE` to change the
+  folder.
 
 Read the port, database name, and container name from the cheatsheet
 (`~/.config/autonomous-ia/cheatsheet.yaml`). Never hardcode them.
@@ -502,6 +519,9 @@ autonomous-run-tp --title "TP 3 - VLAN" --steps '[...]' --validate
 The PDF and DOCX are named after the title and replace the previous run:
 `output/tp-3-vlan.pdf`. Add `--dry-run` to review the capture script before any
 app starts. OpenCode also exposes this as the native tool `run_tp`.
+
+For several consignes with one proof each, use `autonomous-tp` instead. See
+[Plan-driven TP](#plan-driven-tp-autonomous-tp).
 
 ### Or step by step
 
@@ -568,6 +588,70 @@ autonomous-md2pdf tp-3-vlan-2026-11-30.md    # 3. build the PDF
 | LibreOffice | https://www.libreoffice.org/ |
 | Fedora packages | `dnf search <name>`, `rpm -q <name>` |
 
+## OpenCode plugins and skills
+
+### Installed (global)
+
+| Plugin | Config | Purpose |
+|---|---|---|
+| `@dietrichgebert/ponytail` | `~/.config/opencode/opencode.jsonc` | Concise agent output, lazy senior dev mode |
+| `context7` MCP | `~/.config/opencode/opencode.jsonc` | Up-to-date library docs on demand |
+| `@playwright/cli` | Global npm | `playwright-cli` interactive browser automation |
+
+### Installed (project)
+
+| Plugin / Skill | Location | Purpose |
+|---|---|---|
+| `opencode-agent-skills` | `.opencode/plugins/node_modules/` | Dynamic skill discovery from `.opencode/skills/`, `~/.config/opencode/skills/` |
+| `playwright-cli` skill | `.opencode/skills/playwright-cli/` (symlink to `.claude/skills/`) | Interactive Playwright commands for quick browser tasks |
+| `packet-tracer` skill | `.opencode/skills/packet-tracer/` | Cisco Packet Tracer automation (CLI + KWin + pixel fallback) |
+| `mysql-workbench` skill | `.opencode/skills/mysql-workbench/` | MySQL Workbench automation (CDP + AT-SPI + KWin) |
+| `terminal` skill | `.opencode/skills/terminal/` | Terminal automation (ydotool + clipboard + KWin) |
+
+### Quality Skills (accuracy, error handling, reliability)
+
+| Skill | Source | Location | What It Improves |
+|---|---|---|---|
+| `systematic-debugging` | osmontero/opencode-skills | `.agents/skills/` → `.opencode/skills/` | Flaky captures, intermittent failures — root-cause before fix |
+| `verifying-before-completion` | osmontero/opencode-skills | `.agents/skills/` → `.opencode/skills/` | Fresh evidence required before "done" (run mockup TP) |
+| `test-driven-development` | osmontero/opencode-skills | `.agents/skills/` → `.opencode/skills/` | Failing test first, then fix pipeline bugs |
+| `tdd-workflow` | archibate/dotfiles-opencode | `.agents/skills/` → `.opencode/skills/` | Strict 7-step TDD for `src/autonomous_ia/` changes |
+| `anti-defensive` | archibate/dotfiles-opencode | `.agents/skills/` → `.opencode/skills/` | Fail-fast: no swallowed errors, explicit handling |
+| `mistake-notebook` | archibate/dotfiles-opencode | `.agents/skills/` → `.opencode/skills/` | Records severe mistakes with solutions |
+| `testing-safe-protocol` | archibate/dotfiles-opencode | `.agents/skills/` → `.opencode/skills/` | Safe tests: no side effects on network/DB/fs |
+| `testing-skills` | osmontero/opencode-skills | `.agents/skills/` → `.opencode/skills/` | Ensures skills actually change behavior |
+| `code-quality-metrics` | archibate/dotfiles-opencode | `.agents/skills/` → `.opencode/skills/` | Complexity, coupling, coverage on toolkit code |
+| `receiving-code-review` | osmontero/opencode-skills | `.agents/skills/` → `.opencode/skills/` | Structured feedback, verify before implement |
+| `writing-plans` | osmontero/opencode-skills | `.agents/skills/` → `.opencode/skills/` | Specs → ordered tasks with acceptance criteria |
+
+### Project config (`.opencode/opencode.json`)
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    "opencode-agent-skills"
+  ],
+  "skills": {
+    "paths": [
+      ".opencode/skills",
+      "~/.config/opencode/skills"
+    ]
+  }
+}
+```
+
+### Explicitly not used (duplicate or incompatible)
+
+| Plugin / MCP | Reason |
+|---|---|
+| `@isac322/kwin-mcp-opencode` | OpenCode V1 only; duplicates KWin D-Bus + ydotool + control.py |
+| `kwin-mcp` (MCP server) | Duplicates existing `gdbus` + `control.py` stack; adds network hop |
+| `playwright-mcp` (MCP server) | Duplicates direct Playwright (in `pyproject.toml`); adds network hop |
+| `opencode-skills-collection` | Overlaps with `opencode-agent-skills` (both do skill discovery) |
+| `opencode-power-pack` | 55 generic skills; Packet Tracer / MySQL Workbench need custom skills |
+| `ravinani02/opencode-agent-skills` | Private repo (auth failed); python-testing-patterns, error-handling-patterns unavailable |
+
 Screenshots for a report go in that report folder's `figures/`. Scratch files
 go in a temporary directory. Do not write scratch data into this folder.
 
@@ -588,7 +672,13 @@ that path: it can validate the image and fix the app before the retake.
 
 ## Known limits (carry these risks)
 
-- **ydotool has no absolute pointer.** Always use the feedback helper.
+- **ydotool has no absolute pointer.** `control.goto` parks the pointer, then
+  moves once. Cursor detection is wrong on this compositor, so check a click by
+  its effect.
+- **`wtype` fails here.** The compositor has no virtual-keyboard protocol. Use
+  `ydotool` for text and keys.
+- **A Packet Tracer canvas has no accessibility nodes.** Its labels are not
+  legible to OCR, even upscaled. Type console commands into an already-open CLI.
 - **Qt needs `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`** for AT-SPI to see it.
 - **Electron and WebKit apps expose no useful AT-SPI tree.** Use the pixel path.
 - **Window positions are not stable.** KDE may retile windows. Re-detect the

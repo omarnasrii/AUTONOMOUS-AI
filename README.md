@@ -35,7 +35,7 @@ plain words, and the agent works out the steps and runs the commands:
 
 ```text
 write my TP report for today's lab
-open Packet Tracer and build this topology
+open Packet Tracer and capture the switch configuration
 open these three websites and capture each one
 ```
 
@@ -117,9 +117,31 @@ For the full walkthrough and the report-folder convention (`rapport.md` and
 | `autonomous-md2pdf in.md [out.pdf]` | Styled A4 PDF. Default output is `in.pdf`. |
 | `autonomous-build-report [dir]` | Figures, dedupe, recompress, PDF and DOCX. |
 | `autonomous-control <x> <y>` | Move the pointer to `(x, y)` and click. |
+| `autonomous-tp run --plan plan.json` | Plan-driven run: validated figures, evidence, report, manifest. |
+| `autonomous-tp validate --plan plan.json` | Check the plan before any app starts. |
+| `autonomous-tp author --plan plan.json --report DIR` | Write the report from verified evidence. |
+| `autonomous-tp replay --run DIR/run.json --report DIR` | Re-check the figure hashes of a run. |
+| `autonomous-tp lint --report DIR` | Report violations as JSON. |
 
 The legacy wrappers in `scripts/` call the same code. `scripts/code2img` and
 `scripts/term2img` render code and terminal output as PNG figures.
+
+### Plan-driven report
+
+When a TP needs several figures and a proof for each one, state the work as a
+plan. The plan gives each consigne its actions and its checks.
+
+```bash
+autonomous-tp validate --plan plan.json                # start nothing
+autonomous-tp run --plan plan.json --report tps/tp3    # figures, evidence, run.json
+autonomous-tp author --plan plan.json --report tps/tp3
+autonomous-tp lint --report tps/tp3
+```
+
+The run stops on a failed check, a repeated action, or no progress. The author
+writes a figure only when its evidence record passes. Read
+[tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/) and
+[Evidence and lint](https://omarnasrii.github.io/AUTONOMOUS-AI/evidence/).
 
 ### Figures in the report
 
@@ -156,12 +178,16 @@ flowchart TD
 
 | App | Best path |
 |---|---|
-| Packet Tracer | Playwright with `--remote-debugging-port=9222` |
-| MySQL Workbench | AT-SPI, launch with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` |
-| Terminals | `wtype` keystrokes, or AT-SPI for menus |
+| Packet Tracer | An already-open device CLI. No accessibility nodes on the canvas and no CDP. |
+| MySQL Workbench | The SQL adapter, or AT-SPI with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` |
+| Terminals | `ydotool` typing into the focused window, or AT-SPI for menus |
 | Browsers, VS Code | Playwright |
 | LibreOffice | UNO API |
-| Anything else | `control.py` (pixel feedback loop) |
+| Anything else | `control.py` (pixel fallback) |
+
+`wtype` does not work on this desktop: the compositor has no virtual-keyboard
+protocol. Use `ydotool` for text and keys. `control.goto` moves the pointer in
+one step, because cursor detection is unreliable here.
 
 Full guides: [docs/automation](https://omarnasrii.github.io/AUTONOMOUS-AI/automation/decision-order/).
 
@@ -222,6 +248,9 @@ editor: "code"           # editor for new-report
 | The table caption is missing | Leave a blank line before `{: caption="..." }`. |
 | The PDF has no page numbers | Install WeasyPrint (`pip install weasyprint`). The fallback, wkhtmltopdf, has none. |
 | The window position changes between clicks | Maximize it first, or find the window again before each click. |
+| `wtype` prints `Compositor does not support the virtual keyboard protocol` | Use `ydotool`. The pixel backend and `autonomous-tp` already do. |
+| A pointer click lands on the wrong target | Cursor detection misreads this screen. `control.goto` parks the pointer at the origin, then moves once. Check the click by its effect. |
+| `build-report` or `python -m build` fails with `Operation not permitted` on `build/` | Remove the stale `build/` folder. A container may own it. |
 | The DOCX or PDF is not produced | Install `pandoc` and `ImageMagick`. |
 
 ---
@@ -230,10 +259,22 @@ editor: "code"           # editor for new-report
 
 ```
 src/autonomous_ia/
-├── run_tp.py        full TP automation (create → capture → build)
+├── tp.py            plan-driven pipeline: validate, run, author, replay, lint
+├── plan.py          plan schema and validation
+├── session.py       one run: deadline, backend choice, captures, cleanup
+├── controller.py    action budget, retries, stop conditions
+├── backends/        atspi, cdp, pixel, registry
+├── apps/            packet_tracer, mysql, terminal adapters
+├── verifier.py      deterministic image and text checks
+├── evidence.py      evidence records and the report gate
+├── author.py        rapport.md from verified evidence
+├── manifest.py      run.json and replay
+├── report_lint.py   machine, tool, and placeholder checks
+├── vision.py        optional vision check
+├── run_tp.py        legacy full TP automation (create → capture → build)
 ├── report.py        Markdown -> PDF (WeasyPrint, wkhtmltopdf fallback)
 ├── screenshot.py    flameshot, spectacle, AT-SPI crop
-├── control.py       pointer control via ydotool + feedback
+├── control.py       pointer control via ydotool
 ├── new_report.py    report template
 ├── build_report.py  report folder build
 ├── config.py        optional user config
@@ -246,7 +287,7 @@ src/autonomous_ia/
 scripts/             legacy wrappers, code2img, term2img, guides
 tests/               unit tests
 docs/                documentation site
-.opencode/plugins/   OpenCode plugin: run_tp tool
+.opencode/plugins/   OpenCode tools: run_tp, tp_plan_validate, tp_run_plan, tp_lint_report
 input/               your TP data (consignes, references) - content not committed
 output/              generated reports (PDF, DOCX) - content not committed
 tps/                 report source per run - content not committed
@@ -265,6 +306,15 @@ pytest -v
 ruff check src tests
 mkdocs build --strict
 ```
+
+### Build the package
+
+```bash
+python -m build --wheel          # writes dist/*.whl
+pip install dist/*.whl           # then: autonomous-tp --help
+```
+
+Remove a stale `build/` folder first if a container owns it.
 
 ## Documentation
 

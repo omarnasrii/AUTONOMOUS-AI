@@ -34,7 +34,7 @@
 **When:** Browser page or Electron app with debug port.
 **Launch:** `electron --remote-debugging-port=9222`
 **Connect:** `playwright.connectOverCDP('http://localhost:9222')`
-**Use for:** Web sites, VS Code, Packet Tracer (if Electron), Discord, etc.
+**Use for:** Web sites, VS Code, Discord, etc. Packet Tracer has no CDP endpoint.
 
 ---
 
@@ -42,14 +42,15 @@
 **When:** No accessibility tree, no CDP, custom-drawn UI.
 **Prereq:** `ydotoold` running (`systemctl --user is-active ydotool`).
 **Key limits:**
-- **No absolute mouse** — only relative moves (`mousemove -x DX -y DY`)
+- **No absolute mouse** — `control.goto` parks the pointer, then moves once
 - **Left click = `0xC0`** (down+up), not `0x00`
-- **No pointer query** — use `control.py` feedback loop
+- **Cursor detection is wrong here** — check a click by its effect
+- **`wtype` fails here** — no virtual-keyboard protocol. Use `ydotool`.
 
 **control.py API:**
 ```python
-import control
-control.goto(x, y)    # move to absolute screen coords (via feedback)
+from autonomous_ia import control
+control.goto(x, y)    # move to screen (x, y) in one move
 control.click()       # left click
 control.move(dx, dy)  # relative move
 ```
@@ -98,12 +99,14 @@ the cheatsheet (`~/.config/autonomous-ia/cheatsheet.yaml`). Never hardcode them.
 | Command | Purpose |
 |---------|---------|
 | `autonomous-run-tp` | Whole pipeline in one step: source, launch, validated capture, PDF/DOCX. Returns JSON with the paths. |
+| `autonomous-tp` | Plan runner: validate, run, author, replay, lint. Writes evidence and a manifest. |
 | `autonomous-new-report "Title"` | Create markdown + capture.sh from template |
 | `autonomous-shot` | Capture figure to `figures/` |
 | `autonomous-md2pdf report.md` | Build styled A4 PDF (WeasyPrint) |
 | `autonomous-build-report dir/` | Run capture.sh, dedupe, recompress, build PDF/DOCX |
 
-OpenCode also exposes the pipeline as the native tool `run_tp`.
+OpenCode also exposes the pipeline as the native tool `run_tp`, and the plan
+runner as `tp_plan_validate`, `tp_run_plan`, and `tp_lint_report`.
 
 Generated PDF and DOCX go to `output/`, named after the title and replaced each
 run. The build removes them from the source folder. Report source stays in
@@ -123,9 +126,11 @@ the run, so no broken image reaches the report.
 |-------|-----|
 | Qt apps invisible to AT-SPI | `export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` before launch |
 | ydotool click does nothing | Use `0xC0` not `0x00` |
-| ydotool absolute move ignored | Use relative moves only; `control.goto()` handles it |
+| ydotool absolute move ignored | `control.goto()` parks the pointer, then moves once |
+| Cursor reports a fixed row | Cursor detection misreads this screen. Check the click effect. |
+| `wtype` says the compositor has no virtual keyboard | Use `ydotool` for text and keys. |
 | wkhtmltopdf no page numbers | Use WeasyPrint (default in `md2pdf`) |
-| Packet Tracer / Electron no AT-SPI | Use Playwright + `--remote-debugging-port` |
+| Packet Tracer canvas has no AT-SPI | Type into an already-open device CLI. No CDP. |
 | Window position shifts | Maximize window first (KWin script) or re-detect before each click |
 | Error image enters the report | Validate the capture. Add auto-fix when a CDP port answers. |
 | Auto-fix cannot connect | Check the CDP port in the cheatsheet matches the running app |

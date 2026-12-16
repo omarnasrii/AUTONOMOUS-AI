@@ -7,6 +7,7 @@ silent pass.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -57,8 +58,19 @@ def _get_ensemble() -> OCREnsemble:
     """Get or create the global OCR ensemble."""
     global _OCR_ENSEMBLE
     if _OCR_ENSEMBLE is None:
-        _OCR_ENSEMBLE = create_ensemble()
+        cache = Path(os.environ.get("AUTONOMOUS_IA_OCR_CACHE")
+                     or Path.home() / ".cache" / "autonomous-ia" / "ocr")
+        _OCR_ENSEMBLE = create_ensemble(cache_dir=cache)
     return _OCR_ENSEMBLE
+
+
+def _vlm_ocr(path: str | Path) -> str | None:
+    """Optional remote VLM transcription. Returns None when off or not set."""
+    try:
+        from . import vision
+        return vision.read_text(path)
+    except Exception:  # noqa: BLE001 - an optional call changes nothing on failure
+        return None
 
 
 def ocr_text(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
@@ -69,7 +81,13 @@ def ocr_text(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
         if ensemble.available_engines:
             result = ensemble.run(str(path))
             if result.text:
-                return result.text
+                text = result.text
+                threshold = float(os.environ.get("VISION_OCR_MIN_CONFIDENCE", "0.5"))
+                if result.confidence < threshold:
+                    extra = _vlm_ocr(path)
+                    if extra and extra.casefold() not in text.casefold():
+                        text = text + "\n" + extra
+                return text
     except Exception:
         pass
     # Fallback to tesseract
@@ -102,8 +120,11 @@ def _ssim_compare(img1: Image.Image, img2: Image.Image) -> float:
     try:
         from skimage.metrics import structural_similarity
         import numpy as np
-    except ImportError:
-        return 1.0  # Skip if scikit-image not available
+    except ImportError as exc:
+        raise RuntimeError(
+            "scikit-image is required for the visual regression check. "
+            'Install it with: pip install -e ".[capture]"'
+        ) from exc
 
     # Convert to grayscale arrays
     arr1 = np.array(img1.convert("L"), dtype=np.float32)
@@ -117,6 +138,28 @@ def _ssim_compare(img1: Image.Image, img2: Image.Image) -> float:
 
     score = structural_similarity(arr1, arr2, data_range=255, gaussian_weights=True, sigma=1.5)
     return float(score)
+
+
+def _save_diff(current_img: Image.Image, baseline_img: Image.Image,
+               baseline_name: str, current_path: str | Path) -> Path | None:
+    """Write a mask of changed pixels into the baseline cache. Return its path."""
+    from PIL import ImageChops
+
+    baseline = baseline_img.convert("RGB")
+    current = current_img.convert("RGB")
+    if baseline.size != current.size:
+        baseline = baseline.resize(current.size, Image.LANCZOS)
+    diff = ImageChops.difference(current, baseline).convert("L")
+    mask = diff.point(lambda value: 255 if value > 16 else 0)
+    if mask.histogram()[255] == 0:
+        return None
+    out_dir = _VISUAL_BASELINE_DIR / "diffs"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    name = Path(baseline_name).name
+    digest = hashlib.sha256(Path(current_path).read_bytes()).hexdigest()[:8]
+    path = out_dir / f"{name}-{digest}.png"
+    mask.save(path)
+    return path
 
 
 def check_visual_regression(
@@ -163,7 +206,12 @@ def check_visual_regression(
 
             score = _ssim_compare(current_img, baseline_img)
             passed = score >= threshold
-            reason = None if passed else f"visual regression: SSIM {score:.4f} < {threshold}"
+            reason = None
+            if not passed:
+                reason = f"visual regression: SSIM {score:.4f} < {threshold}"
+                diff = _save_diff(current_img, baseline_img, baseline_name, current_path)
+                if diff is not None:
+                    reason += f" (diff: {diff})"
             return passed, score, reason
     except Exception as exc:
         return False, 0.0, f"visual regression check failed: {exc}"

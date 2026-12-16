@@ -105,12 +105,41 @@ class TesseractEngine(OCREngine):
         import subprocess
         try:
             proc = subprocess.run(
-                [self.tesseract_cmd, image_path, "-", "-l", "eng+fra", "--psm", "6"],
+                [self.tesseract_cmd, image_path, "stdout", "-l", "eng+fra",
+                 "--psm", "6", "tsv"],
                 capture_output=True, timeout=30, check=False
             )
-            text = proc.stdout.decode("utf-8", errors="ignore").strip()
-            # Tesseract doesn't give confidence easily without hOCR
-            return OCRResult(engine=self.name, text=text, confidence=0.7)
+            if proc.returncode != 0:
+                message = proc.stderr.decode("utf-8", errors="ignore").strip()[:200]
+                return OCRResult(engine=self.name, text="", confidence=0.0, error=message)
+            rows = [
+                line.split("\t")
+                for line in proc.stdout.decode("utf-8", errors="ignore").splitlines()
+                if line.strip()
+            ]
+            if not rows or rows[0][0] != "level":
+                # Fallback for an old tesseract that ignores the tsv config.
+                return OCRResult(engine=self.name, text="\n".join(rows[0]) if rows else "",
+                                 confidence=0.0)
+            lines: dict[tuple, list[str]] = {}
+            confs = []
+            for row in rows[1:]:
+                if len(row) < 12:
+                    continue
+                try:
+                    conf = float(row[10])
+                except ValueError:
+                    continue
+                word = row[11].strip()
+                if not word:
+                    continue
+                if conf >= 0:
+                    confs.append(conf)
+                key = (row[1], row[2], row[3], row[4])
+                lines.setdefault(key, []).append(word)
+            text = "\n".join(" ".join(words) for words in lines.values())
+            confidence = (sum(confs) / len(confs) / 100.0) if confs else 0.0
+            return OCRResult(engine=self.name, text=text, confidence=confidence)
         except Exception as exc:
             return OCRResult(engine=self.name, text="", confidence=0.0, error=str(exc))
 
@@ -541,9 +570,8 @@ class OCREnsemble:
         return result
 
     def _merge_texts(self, results: list[OCRResult]) -> str:
-        """Merge texts from multiple engines using confidence-weighted voting."""
-        # Simple strategy: take the text from highest confidence engine
-        # More sophisticated: line-by-line voting
+        """Return the text from the highest-confidence engine."""
+        # Engines now report calibrated confidence. Line voting is a later step.
         best = max(results, key=lambda r: r.confidence)
         return best.text
 

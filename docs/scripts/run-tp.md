@@ -28,6 +28,7 @@ autonomous-run-tp \
 | `--output-dir` | Output directory for PDF/DOCX (default: `./output/`) |
 | `--work-dir` | Work directory for report source (default: `tps/` in cwd) |
 | `--dry-run` | Write the source and return the capture script. Run nothing. |
+| `--force` | Replace an existing report source for the same title and date. |
 
 ## Step Format
 
@@ -77,6 +78,10 @@ The `cdp_port` comes from the cheatsheet when a step omits it.
 
 - A capture that produces no figure **stops the run**. A report never contains a
   missing or error image.
+- A second run with the same title and date **does not overwrite** the report
+  source. Pass `--force` to replace it.
+- Each capture writes an evidence record. `build-report` rejects a figure with a
+  missing or failed record. See [Evidence and lint](../evidence.md).
 - Screenshots with `--validate` are checked by OCR. With `--cdp-port`, the tool
   fixes the error through the app and retakes, up to `--max-retries`.
 - The PDF and DOCX are named after the title and **replace** the previous run:

@@ -5,13 +5,15 @@ This file is read automatically when OpenCode starts in this directory.
 ## Required Reading (load these on startup)
 
 1. **TOOLKIT.md** — Complete reference for GUI, web, desktop automation on this machine (Wayland/KDE). Covers:
-   - ydotool / wtype (input injection)
+   - ydotool (input injection; `wtype` does not work on this compositor)
    - KWin D-Bus scripting (window control)
    - AT-SPI / dogtail / pyatspi (accessibility)
    - Playwright (web/Electron)
    - Screenshot tools (spectacle, flameshot)
    - Validated capture and auto-fix (OCR, Playwright CDP)
-   - Document pipeline (run-tp, md2pdf, build-report, pandoc)
+   - Document pipeline (tp, run-tp, md2pdf, build-report, pandoc)
+   - TP plan runner: validate, run, author, replay, lint
+   - Evidence records and the report gate
    - Pointer control helper (control.py)
    - Decision order for automation tasks
 
@@ -40,9 +42,50 @@ Automation toolkit for school TPs (travaux pratiques):
 | `autonomous-shot --cdp-port P` | Also fix errors through the app (Playwright), then retake |
 | `autonomous-md2pdf report.md` | Build styled A4 PDF (WeasyPrint, auto-numbered) |
 | `autonomous-build-report dir/` | Run capture.sh, dedupe, recompress, build PDF/DOCX (outputs to output/) |
-| `autonomous-control <x> <y>` | Pointer control via ydotool + feedback loop |
+| `autonomous-control <x> <y>` | Pointer control via ydotool (origin clamp, one move) |
+| `autonomous-tp validate --plan plan.json` | Check a plan before any app starts. |
+| `autonomous-tp run --plan plan.json --report DIR` | Run a plan: figures, evidence, manifest, report. |
+| `autonomous-tp author --plan plan.json --report DIR` | Write `rapport.md` from verified evidence. |
+| `autonomous-tp replay --run DIR/run.json` | Re-check the figures of a past run. |
+| `autonomous-tp lint --report DIR` | Report violations as JSON. |
 
-The legacy wrappers in `scripts/` call the same code.
+The legacy wrappers in `scripts/` call the same code. The OpenCode plugin adds
+the tools `run_tp`, `tp_plan_validate`, `tp_run_plan`, and `tp_lint_report`.
+
+## OpenCode Plugins & Skills (configured)
+
+| Plugin / Skill | Source | Purpose | Why Not Alternatives |
+|----------------|--------|---------|----------------------|
+| `@dietrichgebert/ponytail` | npm (global) | Concise agent behavior | Built-in |
+| `opencode-agent-skills` | npm (project) | Dynamic skill discovery from `.opencode/skills/`, `~/.config/opencode/skills/` | `opencode-skills-collection` auto-downloads; this is lighter, no vault sync |
+| `playwright-cli` skill | `playwright-cli install --skills` | Interactive Playwright commands for quick browser tasks | Playwright MCP adds server hop; you use Playwright direct in Python |
+| `packet-tracer` skill | `.opencode/skills/packet-tracer/` | Cisco Packet Tracer: CLI + KWin + pixel fallback | `opencode-power-pack` is generic |
+| `mysql-workbench` skill | `.opencode/skills/mysql-workbench/` | MySQL Workbench: CDP + AT-SPI + KWin | Custom skill for Qt app with CDP |
+| `terminal` skill | `.opencode/skills/terminal/` | Terminal: ydotool + clipboard + KWin | `opencode-power-pack` is generic |
+
+### Quality Skills (accuracy, error handling, reliability)
+
+| Skill | Source | What It Improves |
+|-------|--------|------------------|
+| `systematic-debugging` | osmontero/opencode-skills | Flaky captures, intermittent failures — forces root-cause before fix |
+| `verifying-before-completion` | osmontero/opencode-skills | Requires fresh evidence (run mockup TP, check PDF) before "done" |
+| `test-driven-development` | osmontero/opencode-skills | Bug fixes in pipeline — write failing test first, then fix |
+| `tdd-workflow` | archibate/dotfiles-opencode | Strict 7-step TDD cycle for `src/autonomous_ia/` changes |
+| `anti-defensive` | archibate/dotfiles-opencode | Fail-fast: no swallowed errors, no `try/except: pass`, explicit error handling |
+| `mistake-notebook` | archibate/dotfiles-opencode | Records severe mistakes with solutions for future reference |
+| `testing-safe-protocol` | archibate/dotfiles-opencode | Safe testing: no side effects on network, DB, filesystem |
+| `testing-skills` | osmontero/opencode-skills | Skill discipline: ensures skills actually change behavior |
+| `code-quality-metrics` | archibate/dotfiles-opencode | Measures complexity, coupling, test coverage on toolkit code |
+| `receiving-code-review` | osmontero/opencode-skills | Structured feedback processing, verify claims before implementing |
+| `writing-plans` | osmontero/opencode-skills | Decompose specs into ordered tasks with acceptance criteria |
+
+**Explicitly skipped (duplicate or incompatible):**
+- `@isac322/kwin-mcp-opencode` — OpenCode V1 only; duplicates KWin D-Bus + ydotool stack
+- `kwin-mcp` MCP server — duplicates `gdbus` + `control.py`; adds network hop
+- `playwright-mcp` MCP server — duplicates direct Playwright (already in `pyproject.toml`); adds network hop
+- `opencode-skills-collection` — overlaps with `opencode-agent-skills` (both do discovery)
+- `opencode-power-pack` — 55 generic skills; Packet Tracer / MySQL Workbench need custom skills
+- `ravinani02/opencode-agent-skills` (python-testing-patterns, error-handling-patterns) — private repo, auth failed
 
 ## Automation Decision Order (always follow)
 
@@ -53,12 +96,16 @@ The legacy wrappers in `scripts/` call the same code.
 
 ## Wayland Constraints
 
-- No xdotool, wmctrl, kdotool — use ydotool/wtype/KWin/AT-SPI/Playwright
+- No xdotool, wmctrl, kdotool — use ydotool/KWin/AT-SPI/Playwright
+- `wtype` fails with "Compositor does not support the virtual keyboard protocol".
+  Use `ydotool` for text and keys.
 - Qt apps need `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` for AT-SPI
 - An app with a debug port (`--remote-debugging-port`) works with Playwright.
   Test the running app, do not trust the app type. A CDP path also enables
   validated capture with auto-fix.
-- No absolute mouse in ydotool — use `control.goto(x, y)` feedback loop
+- No absolute mouse in ydotool. `control.goto(x, y)` parks the pointer at the
+  origin, then moves once in screen pixels. Cursor detection is unreliable here,
+  so verify a click by its effect.
 
 ## Storage Rules (enforced by build-report)
 
@@ -89,6 +136,21 @@ Read machine values (ports, database, container) from the cheatsheet.
 An OpenCode plugin exposes this pipeline as a native tool, `run_tp`. Prefer
 the tool over shelling out. It takes the same inputs and returns the paths.
 
+### "Make a TP report with a proof for each step"
+Write a plan and run it. The plan states the consignes, the actions, and the
+checks that prove each capture. Validate first, then run, then author:
+
+```bash
+autonomous-tp validate --plan plan.json
+autonomous-tp run --plan plan.json --report tps/<name>
+autonomous-tp author --plan plan.json --report tps/<name>
+```
+
+A figure enters the report only when its evidence record passes. Do not paste a
+result that no capture shows. Prefer the plugin tools `tp_plan_validate`,
+`tp_run_plan`, and `tp_lint_report` over shelling out. Read
+`docs/scripts/tp.md` and `docs/evidence.md` before the first plan.
+
 ### "Capture this result in <app>"
 Capture a figure. When the app can show an error (red text, a dialog), turn on
 validation. When the app answers on a CDP port, turn on auto-fix so the tool
@@ -109,3 +171,4 @@ only `rapport.md`, `capture.sh`, and `figures/`.
   development session.
 - Close every app you open. No orphan processes.
 - Never leave a PDF, DOCX, or PNG in the project root.
+- **Never ask the user to perform manual steps (clicking, typing, wiring, configuring) unless there is no other possible way to progress.** The agent must exhaust all automation options (D-Bus, CLI, AT-SPI, Playwright, ydotool, KWin scripts, IPC) before requesting human intervention. If manual action is truly unavoidable, state exactly what, why automation failed, and what was attempted.

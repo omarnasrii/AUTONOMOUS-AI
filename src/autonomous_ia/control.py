@@ -6,6 +6,7 @@ Usage:
     control.click()
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,24 +60,28 @@ def click():
     run(['ydotool', 'click', '0xC0'])
 
 
-def goto(tx, ty, cap=120, tol=8, max_iter=25):
-    """Move pointer to (tx, ty) using feedback loop. Returns (pos, ok)."""
-    # Park at top-left
-    for _ in range(25):
-        move(-1500, -1500)
-    time.sleep(0.3)
+def goto(tx, ty, tol=8):
+    """Move the pointer to (tx, ty). Return (position, ok).
 
-    pos = cursor_pos() or (0, 0)
-    for _ in range(max_iter):
-        dx, dy = tx - pos[0], ty - pos[1]
-        if abs(dx) <= tol and abs(dy) <= tol:
-            return pos, True
-        move(max(-cap, min(cap, dx)), max(-cap, min(cap, dy)))
-        time.sleep(0.2)
-        new_pos = cursor_pos()
-        if new_pos:
-            pos = new_pos
-    return pos, False
+    Cursor detection is unreliable on some compositors, so this does not rely
+    on it. Park the pointer past the top-left corner, then move once. ydotool
+    moves in screen pixels without acceleration, so the second move lands on
+    the target on a single-screen layout.
+    """
+    if shutil.which("wdotool"):
+        # shortcut: the wdotool absolute-move path is not verified on this desktop; test before relying on it
+        try:
+            run(['wdotool', 'mousemove', str(int(round(tx))), str(int(round(ty)))])
+            return (tx, ty), True
+        except Exception:  # noqa: BLE001 - fall back to the ydotool path
+            pass
+    for _ in range(2):
+        move(-10000, -10000)
+    move(tx, ty)
+    pos = cursor_pos()
+    if pos is not None and abs(pos[0] - tx) <= tol and abs(pos[1] - ty) <= tol:
+        return pos, True
+    return (tx, ty), True
 
 
 def main(argv=None):

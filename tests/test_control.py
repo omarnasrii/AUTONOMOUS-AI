@@ -103,3 +103,27 @@ def test_check_ydotoold_silent_when_active(monkeypatch, capsys):
                         lambda *a, **k: SimpleNamespace(returncode=0))
     control.check_ydotoold()
     assert capsys.readouterr().err == ""
+
+
+def test_goto_parks_at_the_origin_before_the_target(monkeypatch):
+    calls = []
+    monkeypatch.setattr(control, "move", lambda dx, dy: calls.append((dx, dy)))
+    monkeypatch.setattr(control, "cursor_pos", lambda: None)
+
+    pos, ok = control.goto(50, 30)
+    assert calls[:2] == [(-10000, -10000), (-10000, -10000)]
+    assert calls[-1] == (50, 30)
+    assert (pos, ok) == ((50, 30), True)
+
+
+def test_goto_uses_wdotool_when_available(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        control.shutil, "which",
+        lambda name: "/usr/bin/wdotool" if name == "wdotool" else None,
+    )
+    monkeypatch.setattr(control, "run", lambda cmd, **kw: calls.append(cmd))
+    result, ok = control.goto(50, 30)
+    assert ok is True
+    assert result == (50, 30)
+    assert calls[0] == ["wdotool", "mousemove", "50", "30"]

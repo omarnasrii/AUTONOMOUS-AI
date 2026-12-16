@@ -106,69 +106,67 @@ class ErrorDetector:
                             })
         return errors
 
+    async def _ocr_text(self, screenshot_path: str) -> str:
+        """Read screenshot text. Fall back to tesseract on low confidence."""
+        if self.use_ensemble:
+            try:
+                result = await run_ocr_ensemble_async(screenshot_path)
+                if result.confidence >= 0.3:
+                    return result.text
+            except Exception:  # noqa: BLE001 - try the tesseract fallback
+                pass
+        return await self._run_tesseract(screenshot_path)
+
     async def _check_ocr(self) -> list[dict]:
         """OCR error detection on a fresh screenshot using ensemble."""
-        errors = []
-        with contextlib.suppress(Exception):
-            screenshot_path = '/tmp/error_check.png'
+        screenshot_path = '/tmp/error_check.png'
+        try:
             await self.page.screenshot(path=screenshot_path, full_page=True)
-
-            if self.use_ensemble:
-                try:
-                    result = await run_ocr_ensemble_async(screenshot_path)
-                    text = result.text
-                    # Use ensemble confidence for filtering
-                    if result.confidence < 0.3:
-                        return errors
-                except Exception:
-                    # Fallback to tesseract
-                    text = await self._run_tesseract(screenshot_path)
-            else:
-                text = await self._run_tesseract(screenshot_path)
-
-            for pattern in self.compiled_patterns:
-                for match in pattern.finditer(text):
-                    errors.append({
-                        'source': 'ocr',
-                        'pattern': pattern.pattern,
-                        'match': match.group(),
-                        'context': _context(text, match),
-                    })
-        return errors
+            text = await self._ocr_text(screenshot_path)
+        except Exception as exc:  # noqa: BLE001 - a failed OCR check is an error
+            return [{
+                'source': 'ocr', 'text': f'OCR unavailable: {exc}',
+                'match': '', 'context': '', 'category': 'runtime',
+            }]
+        return [
+            {
+                'source': 'ocr', 'pattern': pattern.pattern,
+                'match': match.group(), 'context': _context(text, match),
+            }
+            for pattern in self.compiled_patterns
+            for match in pattern.finditer(text)
+        ]
 
     async def check_screenshot(self, screenshot_path: str) -> list[dict]:
         """Check a saved screenshot file for errors via OCR ensemble."""
-        errors = []
-        with contextlib.suppress(Exception):
-            if self.use_ensemble:
-                try:
-                    result = await run_ocr_ensemble_async(screenshot_path)
-                    text = result.text
-                    if result.confidence < 0.3:
-                        return errors
-                except Exception:
-                    text = await self._run_tesseract(screenshot_path)
-            else:
-                text = await self._run_tesseract(screenshot_path)
-
-            for pattern in self.compiled_patterns:
-                for match in pattern.finditer(text):
-                    errors.append({
-                        'source': 'ocr_file',
-                        'pattern': pattern.pattern,
-                        'match': match.group(),
-                        'context': _context(text, match),
-                        'file': screenshot_path,
-                    })
-        return errors
+        try:
+            text = await self._ocr_text(screenshot_path)
+        except Exception as exc:  # noqa: BLE001 - a failed OCR check is an error
+            return [{
+                'source': 'ocr_file', 'text': f'OCR unavailable: {exc}',
+                'match': '', 'context': '', 'file': screenshot_path,
+                'category': 'runtime',
+            }]
+        return [
+            {
+                'source': 'ocr_file', 'pattern': pattern.pattern,
+                'match': match.group(), 'context': _context(text, match),
+                'file': screenshot_path,
+            }
+            for pattern in self.compiled_patterns
+            for match in pattern.finditer(text)
+        ]
 
     async def _run_tesseract(self, screenshot_path: str) -> str:
         proc = await asyncio.create_subprocess_exec(
             self.tesseract_cmd, screenshot_path, '-', '-l', 'eng+fra',
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
         )
-        stdout, _ = await proc.communicate()
+        stdout, stderr = await proc.communicate()
+        if proc.returncode != 0:
+            message = stderr.decode('utf-8', errors='ignore').strip()[:200]
+            raise RuntimeError(f"tesseract failed: {message or proc.returncode}")
         return stdout.decode('utf-8', errors='ignore')
 
 

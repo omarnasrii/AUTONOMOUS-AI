@@ -20,26 +20,37 @@ editor: "code"
 
 ## Machine-specific cheatsheet (not in repo)
 
-For machine-specific paths, ports, passwords — create `~/.config/autonomous-ia/cheatsheet.yaml`:
+For machine-specific paths, ports, and credentials, create
+`~/.config/autonomous-ia/cheatsheet.yaml`:
 
 ```yaml
 mysql-workbench:
-  docker_container: "tp3-mariadb"
+  db_host: "127.0.0.1"
+  db_port: 3306
+  user: "<read-only user>"
+  db_password: "<password>"
   database: "DEVSOFT"
-  cdp_port: 9222
-  db_password: "root"
-  connection_name: "Local MariaDB"
+  connection_name: "TP Base de Donnees"
+  window_match: "mysql-workbench"
 
 packet-tracer:
+  launcher: distrobox
+  container: "<container>"
+  binary: "<path inside the container>"
+  window_match: "PacketTracer"
   cdp_port: 9223
-  project_path: "/home/user/packettracer/projects/tp3.pkt"
 
 konsole:
   profile: "TP3"
   working_dir: "/home/user/TP3"
 ```
 
-Read at runtime by `autonomous_ia.cheatsheet.load_cheatsheet()`. Used by `autonomous-run-tp` and auto-fix strategies.
+Never commit this file. Use a dedicated read-only database account for
+automation. Read at runtime by `autonomous_ia.cheatsheet.load_cheatsheet()`.
+Used by `autonomous-run-tp`, `autonomous-tp`, and the app adapters.
+
+Packet Tracer has no CDP endpoint. Do not set `cdp_port` for it unless the
+running instance really answers on that port.
 
 ## CLI options
 
@@ -56,6 +67,9 @@ Read at runtime by `autonomous_ia.cheatsheet.load_cheatsheet()`. Used by `autono
 | `QT_QPA_PLATFORM` | `wayland` | Set by `shot` for spectacle. |
 | `XDG_CONFIG_HOME` | a path | Change the config file location. |
 | `PYTHONPATH` | `src` | Set by the legacy wrappers in `scripts/`. |
+| `AUTONOMOUS_IA_LINT` | `warn` (default), `strict`, `off` | Report lint mode for `build-report`. `strict` blocks the build. |
+| `AUTONOMOUS_IA_VISION` | `1` | Turn on the optional vision check. It can only add a failure. |
+| `VISION_API_URL`, `VISION_API_KEY`, `VISION_MODEL` | provider values | Vision endpoint. Keep the key in the environment, never in a file. |
 
 ## Accessibility setup
 

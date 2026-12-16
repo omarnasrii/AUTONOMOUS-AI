@@ -15,6 +15,7 @@ task. The agent runs the commands below.
 
 - [Quickstart](quickstart.md) — install the toolkit and build your first report.
 - [Automation guide](automation/decision-order.md) — drive a GUI app on Wayland.
+- [Evidence and lint](evidence.md) — how a figure proves a result.
 
 ## Commands
 
@@ -24,6 +25,7 @@ task. The agent runs the commands below.
 | `autonomous-shot figure1` | Capture a figure into `figures/`. |
 | `autonomous-md2pdf report.md` | Build a styled A4 PDF. |
 | `autonomous-build-report .` | Regenerate figures and build PDF and DOCX. |
+| `autonomous-tp run --plan plan.json` | Run a plan: validated figures, evidence, report. |
 | `autonomous-control X Y` | Move the pointer and click. |
 
 ## Requirements

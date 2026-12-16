@@ -6,9 +6,15 @@ Usage (agent):
 Returns JSON with output paths.
 """
 import argparse
+import contextlib
 import json
+import os
+import re
+import shlex
+import signal
 import subprocess
 import sys
+import threading
 from datetime import date
 from pathlib import Path
 
@@ -20,6 +26,9 @@ from .cheatsheet import get_app_config
 ACTIONS = ("open", "capture", "execute", "wait")
 # Apps that `open` knows how to launch. `capture` accepts any window name.
 OPEN_APPS = ("packet-tracer", "mysql-workbench", "konsole", "vscode", "browser")
+# Figure names become shell arguments and file names. Keep them simple.
+NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+KILL_GRACE_S = 2.0
 
 
 def validate_steps(steps):
@@ -45,6 +54,19 @@ def validate_steps(steps):
             )
         if action == "execute" and not step.get("cmd"):
             raise ValueError(f"{where}: execute needs a non-empty 'cmd' string")
+        if action == "capture" and step.get("name") is not None:
+            name = step["name"]
+            if not isinstance(name, str) or not NAME_RE.match(name):
+                raise ValueError(
+                    f"{where}: invalid capture name {name!r}. "
+                    "Use letters, digits, dot, dash, and underscore."
+                )
+        if action in ("open", "capture") and step.get("cdp_port") is not None:
+            port = step["cdp_port"]
+            if isinstance(port, bool) or not isinstance(port, int) or port <= 0:
+                raise ValueError(f"{where}: cdp_port must be a positive integer")
+        if action == "execute" and not isinstance(step.get("cmd"), str):
+            raise ValueError(f"{where}: execute needs a 'cmd' string")
         if action == "wait":
             seconds = step.get("seconds", 2)
             if not isinstance(seconds, (int, float)) or seconds < 0:
@@ -65,6 +87,49 @@ def apply_cheatsheet_defaults(steps):
     return steps
 
 
+def run_script(script, cwd, timeout_s: float = 300):
+    """Run a generated script. Return (returncode, log lines, timed out).
+
+    The script starts a new process group so a timeout kills its children.
+    """
+    log = []
+    timed_out = False
+    proc = subprocess.Popen(
+        [str(script)],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+    )
+
+    def force_kill():
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)
+
+    def kill():
+        nonlocal timed_out
+        timed_out = True
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        escalation = threading.Timer(KILL_GRACE_S, force_kill)
+        escalation.daemon = True
+        escalation.start()
+
+    timer = threading.Timer(timeout_s, kill)
+    timer.daemon = True
+    timer.start()
+    try:
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            log.append(line)
+            print(line, flush=True)
+        proc.wait()
+    finally:
+        timer.cancel()
+    return proc.returncode, log, timed_out
+
+
 def run_tp(
     title: str,
     desc: str = "",
@@ -74,6 +139,7 @@ def run_tp(
     output_dir: str | None = None,
     work_dir: str | None = None,
     dry_run: bool = False,
+    force: bool = False,
 ) -> dict:
     """Run a full TP automation. Return a dict with the output paths."""
     steps = list(steps or [])
@@ -89,6 +155,18 @@ def run_tp(
         report_dir = Path(work_dir).resolve() / stem
     else:
         report_dir = Path.cwd() / "tps" / stem
+
+    # Never overwrite a report source by accident. It holds the written text.
+    md_path = report_dir / "rapport.md"
+    if md_path.exists() and not force:
+        return {
+            "success": False,
+            "error": (
+                f"report source exists: {md_path}. "
+                "Use --force to replace it or change the title."
+            ),
+            "report_dir": str(report_dir),
+        }
     report_dir.mkdir(parents=True, exist_ok=True)
 
     # Output directory for the PDF and DOCX.
@@ -102,7 +180,6 @@ def run_tp(
     figures_dir.mkdir(exist_ok=True)
 
     # 1. Generate rapport.md.
-    md_path = report_dir / "rapport.md"
     md_path.write_text(generate_report_md(title, desc, steps, today), encoding="utf-8")
 
     # 2. Generate capture.sh.
@@ -122,35 +199,30 @@ def run_tp(
 
     # 3. Run capture.sh. Stream the output so the caller can show progress.
     print(f"[step] run capture: {capture_path}", flush=True)
-    log = []
-    proc = subprocess.Popen(
-        [str(capture_path)],
-        cwd=report_dir,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    try:
-        for line in proc.stdout:
-            line = line.rstrip("\n")
-            log.append(line)
-            print(line, flush=True)
-        proc.wait(timeout=300)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+    returncode, log, timed_out = run_script(capture_path, report_dir, timeout_s=300)
+    if timed_out:
         return {
             "success": False,
             "error": "capture.sh timed out",
             "report_dir": str(report_dir),
             "log": "\n".join(log[-30:]),
         }
-    if proc.returncode != 0:
+    if returncode != 0:
         return {
             "success": False,
             "error": "capture.sh failed",
             "report_dir": str(report_dir),
             "log": "\n".join(log[-30:]),
         }
+
+    # 3b. Collect the evidence records that the capture step wrote.
+    from .evidence import read_evidence, write_evidence
+
+    records = []
+    for sidecar in sorted(figures_dir.glob("*.evidence.json")):
+        records.extend(read_evidence(sidecar))
+    if records:
+        write_evidence(report_dir / "evidence.jsonl", records)
 
     # 4. Build the PDF and DOCX. The output name is the title slug, replaced
     #    on every run.
@@ -201,37 +273,44 @@ def run_tp(
     }
 
 
+def _numbered_steps(steps):
+    """Yield (step, number). A wait gets None and does not use a number."""
+    number = 0
+    for step in steps:
+        if step.get("action") == "wait":
+            yield step, None
+            continue
+        number += 1
+        yield step, number
+
+
 def generate_report_md(title: str, desc: str, steps: list[dict], today: str) -> str:
     """Generate rapport.md from the template and the steps."""
     safe_title = json.dumps(title, ensure_ascii=False)
     lines = [
         "---",
         f"title: {safe_title}",
-        "author: ",
+        'author: ""',
         f"date: {today}",
+        'group: ""',
+        'module: ""',
         "---",
-        "",
-        "**Groupe :** ",
-        "**Module :** ",
         "",
         "## Objectif",
         "",
-        desc or "Décrivez le but du TP en deux ou trois phrases.",
+        desc or "<!-- Objectif du TP -->",
         "",
         "## Manipulations",
         "",
     ]
 
-    step_no = 0
-    for step in steps:
+    for step, step_no in _numbered_steps(steps):
         app = step.get("app", "")
         action = step.get("action", "")
-        name = step.get("name") or f"step{step_no + 1}"
-
         # A wait is automation timing, not a manipulation. Keep it out of the report.
-        if action == "wait":
+        if step_no is None:
             continue
-        step_no += 1
+        name = step.get("name") or f"step{step_no}"
 
         if action == "open":
             file_arg = step.get("file", "")
@@ -258,19 +337,12 @@ def generate_report_md(title: str, desc: str, steps: list[dict], today: str) -> 
     lines.extend([
         "## Résultats",
         "",
-        "| Test | Attendu | Obtenu | Statut |",
-        "|---|---|---|---|",
-        "| | | | |",
-        "",
-        '{: caption="Résultats des tests" }',
+        "<!-- Une ligne par test, avec la figure qui le prouve. -->",
         "",
         "## Difficultés rencontrées",
         "",
-        "Décrivez les problèmes et leur résolution.",
-        "",
         "## Conclusion",
         "",
-        "Résumez ce que vous avez appris et validé.",
     ])
 
     return "\n".join(lines)
@@ -280,22 +352,29 @@ def generate_capture_sh(steps: list[dict], validate: bool, max_retries: int) -> 
     """Generate capture.sh from the steps."""
     lines = [
         "#!/usr/bin/env bash",
-        "# capture.sh - auto-generated by autonomous-run-tp",
+        "# capture.sh - generated by autonomous-run-tp",
         "set -euo pipefail",
         "",
         "# Make Qt apps visible to AT-SPI.",
         "export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1",
         "",
+        "# Close every app this script starts, on success or failure.",
+        "PIDS=",
+        "cleanup() {",
+        "  for pid in ${PIDS}; do",
+        '    kill -TERM -- "-${pid}" 2>/dev/null || kill -TERM "${pid}" 2>/dev/null || true',
+        "  done",
+        "}",
+        "trap cleanup EXIT",
+        "",
         "mkdir -p figures",
         "",
     ]
 
-    opened_apps = []
-
-    for i, step in enumerate(steps, 1):
+    for step, step_no in _numbered_steps(steps):
         app = step.get("app", "")
         action = step.get("action", "")
-        name = step.get("name") or f"step{i}"
+        name = step.get("name") or (f"step{step_no}" if step_no else "")
 
         if action == "open":
             file_arg = step.get("file", "")
@@ -306,60 +385,60 @@ def generate_capture_sh(steps: list[dict], validate: bool, max_retries: int) -> 
             lines.append(f'echo "[step] open: {app}"')
 
             if app == "packet-tracer":
-                opened_apps.append("packet-tracer")
+                cmd = "setsid packet-tracer"
                 if file_arg:
-                    lines.append(f'packet-tracer "{file_arg}" &')
-                    lines.append("PID_PT=$!")
-                    lines.append("sleep 8")
-                else:
-                    lines.append("packet-tracer &")
-                    lines.append("PID_PT=$!")
-                    lines.append("sleep 5")
+                    cmd += f" {shlex.quote(file_arg)}"
+                lines.append(cmd + " &")
+                lines.append('PIDS="$PIDS $!"')
+                lines.append("sleep 8" if file_arg else "sleep 5")
 
             elif app == "mysql-workbench":
-                opened_apps.append("mysql-workbench")
-                lines.append(f"mysql-workbench --remote-debugging-port={cdp_port or 9222} &")
-                lines.append("PID_MWB=$!")
+                port = int(cdp_port) if cdp_port else 9222
+                lines.append(f"setsid mysql-workbench --remote-debugging-port={port} &")
+                lines.append('PIDS="$PIDS $!"')
                 lines.append("sleep 8")
 
             elif app == "konsole":
-                opened_apps.append("konsole")
-                cmd = f"konsole --profile '{profile}'"
+                cmd = f"setsid konsole --profile {shlex.quote(profile)}"
                 if cd:
-                    cmd += f" --workdir '{cd}'"
+                    cmd += f" --workdir {shlex.quote(cd)}"
                 lines.append(cmd + " &")
-                lines.append("PID_KON=$!")
+                lines.append('PIDS="$PIDS $!"')
                 lines.append("sleep 3")
 
             elif app == "vscode":
-                opened_apps.append("code")
-                cmd = "code"
+                cmd = "setsid code"
                 if file_arg:
-                    cmd += f" '{file_arg}'"
+                    cmd += f" {shlex.quote(file_arg)}"
                 lines.append(cmd + " &")
-                lines.append("PID_VSC=$!")
+                lines.append('PIDS="$PIDS $!"')
                 lines.append("sleep 3")
 
             elif app == "browser":
-                opened_apps.append("browser")
-                lines.append(f'xdg-open "{url}" &')
-                lines.append("PID_BR=$!")
+                # xdg-open hands the URL to a browser that may outlive its PID.
+                lines.append(f"setsid xdg-open {shlex.quote(url)} &")
+                lines.append('PIDS="$PIDS $!"')
                 lines.append("sleep 3")
 
         elif action == "capture":
-            cdp_port = step.get("cdp_port")
+            cdp_port = int(step["cdp_port"]) if step.get("cdp_port") else None
             validate_flag = " --validate" if (validate or step.get("validate")) else ""
             retry_flag = f" --max-retries {max_retries}" if validate_flag else ""
             cdp_flag = f" --cdp-port {cdp_port}" if cdp_port else ""
             mode = step.get("mode", "auto")
 
             lines.append(f'echo "[step] capture: {name}"')
+            # A stale image from a previous run must never pass the check below.
+            lines.append(f'rm -f "figures/{name}.png"')
             if mode == "full":
-                lines.append(f"autonomous-shot --full {name}{validate_flag}{retry_flag}")
-            else:
-                lines.append('for try in {1..10}; do')
                 lines.append(
-                    f'  autonomous-shot --auto "{app}" {name}{validate_flag}{retry_flag}{cdp_flag} 2>/dev/null && break'
+                    f"autonomous-shot --full {name}{validate_flag}{retry_flag} --force"
+                )
+            else:
+                lines.append("for try in {1..10}; do")
+                lines.append(
+                    f"  autonomous-shot --auto {shlex.quote(app)} {name}"
+                    f"{validate_flag}{retry_flag}{cdp_flag} --force 2>/dev/null && break"
                 )
                 lines.append("  sleep 1")
                 lines.append("done")
@@ -370,23 +449,13 @@ def generate_capture_sh(steps: list[dict], validate: bool, max_retries: int) -> 
             lines.append("")
 
         elif action == "execute":
-            lines.append(f'echo "[step] execute: {step.get("cmd", "")}"')
+            # The command is intentional. Quote only data values, never this.
+            label = "[step] execute: " + step.get("cmd", "")
+            lines.append(f"printf '%s\\n' {shlex.quote(label)}")
             lines.append(step["cmd"])
 
         elif action == "wait":
             lines.append(f"sleep {step.get('seconds', 2)}")
-
-    if opened_apps:
-        lines.append("# Close the apps that were opened.")
-        pid_var = {
-            "packet-tracer": "PID_PT",
-            "mysql-workbench": "PID_MWB",
-            "konsole": "PID_KON",
-            "code": "PID_VSC",
-            "browser": "PID_BR",
-        }
-        for app in opened_apps:
-            lines.append(f'kill ${pid_var[app]} 2>/dev/null || true')
 
     lines.append('echo "[step] done"')
     return "\n".join(lines)
@@ -405,6 +474,11 @@ def main(argv=None):
     parser.add_argument("--output-dir", default=None, help="Output directory for PDF/DOCX")
     parser.add_argument("--work-dir", default=None, help="Work directory for report source")
     parser.add_argument("--dry-run", action="store_true", help="Write the source only, run nothing")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace an existing report source for the same title and date",
+    )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
     try:
@@ -422,6 +496,7 @@ def main(argv=None):
             output_dir=args.output_dir,
             work_dir=args.work_dir,
             dry_run=args.dry_run,
+            force=args.force,
         )
     except (TypeError, ValueError) as exc:
         sys.exit(f"Invalid steps: {exc}")

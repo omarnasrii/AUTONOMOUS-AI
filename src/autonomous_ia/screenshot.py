@@ -12,6 +12,7 @@ Validation (--validate):
 """
 import argparse
 import asyncio
+import hashlib
 import os
 import subprocess
 import sys
@@ -161,6 +162,34 @@ def validate_image_file(path: Path) -> bool:
     return True
 
 
+def _capture(mode, app_name, out, caption):
+    if mode == "auto":
+        if not app_name:
+            raise CaptureError("shot --auto: missing <app-name>")
+        find_window_and_crop(app_name, str(out), caption)
+    elif mode == "full":
+        env = os.environ.copy()
+        env['QT_QPA_PLATFORM'] = 'wayland'
+        run(['spectacle', '-b', '-n', '-f', '-o', str(out)], env=env)
+    else:
+        run(['flameshot', 'gui', '-p', str(out)])
+
+
+def _capture_stable(mode, app_name, out, caption, max_frames: int = 4) -> None:
+    """Capture until two frames in a row are identical."""
+    previous = None
+    for index in range(max_frames):
+        _capture(mode, app_name, out, caption)
+        if not validate_image_file(out):
+            return
+        digest = hashlib.sha256(out.read_bytes()).hexdigest()
+        if digest == previous:
+            return
+        previous = digest
+        if index < max_frames - 1:
+            time.sleep(0.3)
+
+
 # --- OCR-based error detection (file-based, no Playwright needed) ---
 
 def check_screenshot_ocr(screenshot_path: str, tesseract_cmd: str = "tesseract") -> list[dict]:
@@ -308,6 +337,7 @@ def shot(
     baseline: str | None = None,
     roi: tuple[int, int, int, int] | None = None,
     expected_text: str | None = None,
+    mask_regions: list[tuple[int, int, int, int]] | None = None,
 ) -> Path:
     """Capture a screenshot with optional validation and auto-fix retry loop.
 
@@ -338,16 +368,10 @@ def shot(
 
     for attempt in range(max_retries if validate else 1):
         # --- Capture ---
-        if mode == "auto":
-            if not app_name:
-                raise CaptureError("shot --auto: missing <app-name>")
-            find_window_and_crop(app_name, str(out), caption)
-        elif mode == "full":
-            env = os.environ.copy()
-            env['QT_QPA_PLATFORM'] = 'wayland'
-            run(['spectacle', '-b', '-n', '-f', '-o', str(out)], env=env)
+        if validate:
+            _capture_stable(mode, app_name, out, caption)
         else:
-            run(['flameshot', 'gui', '-p', str(out)])
+            _capture(mode, app_name, out, caption)
 
         # --- Validate file ---
         if not validate_image_file(out):
@@ -362,7 +386,10 @@ def shot(
         # Build assertions list
         assertions = [{"kind": "no_error_phrase"}]
         if baseline:
-            assertions.append({"kind": "visual_regression", "value": {"baseline": baseline}})
+            regression = {"baseline": baseline}
+            if mask_regions:
+                regression["mask_regions"] = [list(region) for region in mask_regions]
+            assertions.append({"kind": "visual_regression", "value": regression})
         if roi:
             assertions.append({"kind": "roi_ocr", "value": {"roi": list(roi), "expected": expected_text}})
 
@@ -382,9 +409,11 @@ def shot(
 
         # Determine error category from failed checks
         if not verdict.passed:
+            from .error_detector import categorize_error
+            category = categorize_error(" ".join(verdict.reasons))
             for check in verdict.checks:
                 if not check.passed and check.kind in ("no_error_phrase", "ocr", "selector", "red_color"):
-                    final_error_category = check.kind
+                    final_error_category = category if category != "unknown" else check.kind
                     break
 
         # CDP-based validation + fix (Electron apps)
@@ -404,6 +433,17 @@ def shot(
         if verdict.passed:
             write_evidence(out, app_name, verdict, final_error_category, all_fixes_applied, attempt)
             return out
+
+        if app_name and final_error_category:
+            try:
+                from .app_fixers import fix_native_atspi
+                fix = fix_native_atspi(app_name, final_error_category, out)
+                if fix:
+                    print(f"  Applied native fix: {fix}")
+                    all_fixes_applied.append(fix)
+                    time.sleep(1)
+            except Exception as exc:  # noqa: BLE001 - a failed fix must not stop the loop
+                print(f"  Native fix failed: {exc}")
 
         if attempt < max_retries - 1:
             print("  Retrying capture...")
@@ -457,10 +497,19 @@ def main(argv=None):
         default=None,
         help="text expected in ROI (use with --roi)",
     )
+    parser.add_argument(
+        "--mask",
+        nargs=4,
+        type=int,
+        action="append",
+        metavar=("X", "Y", "W", "H"),
+        help="region to ignore in visual regression (repeatable)",
+    )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
     mode = "auto" if args.auto else "full" if args.full else "interactive"
     roi = tuple(args.roi) if args.roi else None
+    masks = [tuple(region) for region in args.mask] if args.mask else None
     try:
         shot(
             args.name,
@@ -476,6 +525,7 @@ def main(argv=None):
             baseline=args.baseline,
             roi=roi,
             expected_text=args.expected_text,
+            mask_regions=masks,
         )
     except RuntimeError as exc:
         sys.exit(str(exc))

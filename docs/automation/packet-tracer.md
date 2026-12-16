@@ -1,62 +1,111 @@
 # Cisco Packet Tracer
 
-**Type:** Electron-based (likely).
-**Best path:** Playwright over CDP.
-**Fallback:** ydotool and `control.py`. AT-SPI rarely works.
+**Type:** Qt application. It is not an Electron app.
+**Best path:** the internal JavaScript API or the project file format.
+**Fallback:** the accessibility tree, then pixel control.
 
-## Launch with a debug port
+Packet Tracer has no CDP endpoint. Do not pass `--remote-debugging-port` and do
+not set `cdp_port`.
 
-```bash
-/opt/pt/packettracer --remote-debugging-port=9222
+## Deployment in a container
+
+Packet Tracer may run inside a distrobox container. The container name, the
+binary path, and the window class come from the cheatsheet, never from the
+repository.
+
+```yaml
+# ~/.config/autonomous-ia/cheatsheet.yaml
+packet-tracer:
+  launcher: distrobox
+  container: <container>
+  binary: <path inside the container>
+  window_match: PacketTracer
 ```
 
-If that path does not exist, find the Electron binary first:
+The wrapper in the container sets `QT_QPA_PLATFORM=xcb`, so the window is an
+XWayland window. A host screenshot works after a crop to the window geometry.
+
+## Launch
 
 ```bash
-ps aux | grep -i packettracer
+distrobox-enter -n <container> -- \
+  env QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 <binary> ~/tp3.pkt
 ```
 
-## Automate (Playwright)
+The AppImage manager prints "already active" when an instance runs. Find that
+window, focus it, and reuse it. Do not start a second instance.
+
+## Accessibility
+
+Pass `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` inside the container. Some hosts set
+`NO_AT_BRIDGE=1`, which hides Qt widgets from the accessibility tree. Probe the
+tree before you rely on it. If the probe returns nothing, use the pixel path
+and record the reason.
+
+## Console path (proven)
+
+The canvas has no accessibility nodes, and the device labels are not legible to
+OCR, even at 3x. Do not click the canvas to find a device.
+
+Use an already-open device CLI:
+
+1. The user opens the device window and selects the **CLI** tab.
+2. Focus the Packet Tracer window.
+3. Type the command into the focused console and press Enter.
+4. Capture the window and check the text.
 
 ```python
-from playwright.async_api import async_playwright
+from autonomous_ia.backends.pixel import focus_window, type_text, press_key
 
-async def automate_packet_tracer():
-    async with async_playwright() as p:
-        browser = await p.chromium.connect_over_cdp("http://localhost:9222")
-        page = browser.contexts[0].pages[0]
-        await page.click('button:has-text("Router")')
+focus_window("packettracer")
+type_text("show vlan brief")
+press_key("Return")
 ```
 
-Use standard Playwright selectors after you connect.
+Then assert `text_present` for a line that the command must print. Keep the
+command read-only, such as `show vlan brief` or `show ip interface brief`.
 
-## Screenshots with validation + auto-fix
+## Capture
 
 ```bash
-# Capture with OCR validation and auto-fix via Playwright
-autonomous-shot --auto packet-tracer topology --validate --cdp-port 9222 --max-retries 3
+autonomous-shot --auto PacketTracer topology --validate --force
 ```
 
-Or via `autonomous-run-tp`:
+Validation reads the image text. An error dialog, a blank frame, or a frame
+that is too small stops the capture. Use `--best-effort` only outside a report.
 
-```json
-[
-  {"app": "packet-tracer", "action": "open", "file": "/home/user/tp3.pkt", "cdp_port": 9223},
-  {"action": "wait", "seconds": 10},
-  {"app": "packet-tracer", "action": "capture", "name": "topology", "validate": true, "cdp_port": 9223},
-  {"app": "packet-tracer", "action": "click", "selector": "button:has-text('Play')", "cdp_port": 9223},
-  {"action": "wait", "seconds": 15},
-  {"app": "packet-tracer", "action": "capture", "name": "running", "validate": true, "cdp_port": 9223}
-]
-```
+## Close
 
-Auto-fix strategies for Packet Tracer:
-- Reconnect device/link on "device not connected", "link down", "interface down"
+1. Close the window.
+2. Run `distrobox-enter -n <container> -- pkill -f PacketTracer`.
+3. Stop the host launcher process group.
+4. Check that no process remains.
 
-## If Packet Tracer is not Electron
+## Helper processes
 
-Fall back to `control.py`. See [Decision Order](decision-order.md).
+Packet Tracer starts a `--progress-bar-server` helper every few seconds in this
+deployment. The helpers do not stop on their own. They pile up, and the Qt
+processes then crash under memory pressure.
+
+The adapter prunes them after a run:
 
 ```bash
-autonomous-control 400 300   # move and click
+distrobox-enter -n <container> -- pkill -f 'progress-bar[-]server'
 ```
+
+The bracket keeps the command from matching its own process line. Close Packet
+Tracer when you do not use it.
+
+## Agents
+
+`autonomous-run-tp` opens Packet Tracer only through the launcher above. Do not
+call `packet-tracer` on the host. Read the paths from the cheatsheet.
+
+For a deterministic task, prefer the APIs below over a click:
+
+- Load a `.pkt` file and read the device list.
+- Run a `show` command in an open CLI and compare its output.
+- Type into the focused console. Never click the canvas.
+- Use the internal JavaScript API when the app exposes it.
+
+See [Decision Order](decision-order.md) for the general order.

@@ -170,6 +170,10 @@ class AppFixer:
 
     async def _mysql_fix_use_database(self, page: Page, errors: list[dict]):
         """Execute USE statement in MySQL Workbench editor."""
+        db_name = get_app_config('mysql-workbench').get('database')
+        if not db_name:
+            print("    Skipping USE fix: cheatsheet has no 'database'")
+            return
         print("    Fixing: No database selected -> executing USE statement")
         editor = await page.query_selector('.monaco-editor.msg.codeEditor')
         if not editor:
@@ -179,9 +183,6 @@ class AppFixer:
             await asyncio.sleep(0.3)
             await page.keyboard.press('Control+a')
             await page.keyboard.press('Delete')
-            # Get database name from cheatsheet or default
-            config = get_app_config('mysql-workbench')
-            db_name = config.get('database', 'DEVSOFT')
             await page.keyboard.type(f'USE {db_name};')
             await asyncio.sleep(0.3)
             # Try Execute All
@@ -222,6 +223,42 @@ class AppFixer:
                     return
 
 
-async def create_fixer(page: Page | None = None) -> AppFixer:
+def create_fixer(page: Page | None = None) -> AppFixer:
     """Factory to create an AppFixer instance."""
     return AppFixer(page)
+
+NATIVE_FIX_BUTTONS = {
+    "ok", "close", "cancel", "dismiss", "retry", "yes", "continue",
+    "fermer", "annuler", "valider", "réessayer", "oui",
+}
+
+
+def pick_fix_button(names):
+    """Return the first allowed dialog button name, else None."""
+    for name in names:
+        if name and name.strip().casefold() in NATIVE_FIX_BUTTONS:
+            return name.strip()
+    return None
+
+
+def fix_native_atspi(app_name: str, category: str | None = None, screenshot=None) -> str | None:
+    """Dismiss an error dialog through AT-SPI. Return the fix label or None.
+
+    The taxonomy category is advisory. The button must be in the allowlist.
+    A remote VLM can pick from the allowlist only when no button is found.
+    """
+    from . import vision
+    from .backends import atspi
+
+    node = atspi.find_app_dialog_button(app_name, NATIVE_FIX_BUTTONS)
+    if node is None and screenshot is not None and vision.enabled():
+        choice = vision.pick_button(screenshot, sorted(NATIVE_FIX_BUTTONS))
+        if choice:
+            node = atspi.find_app_dialog_button(app_name, {choice.casefold()})
+    if node is None:
+        return None
+    try:
+        atspi._click_node(node)
+    except Exception:  # noqa: BLE001 - a failed optional fix changes nothing
+        return None
+    return f"atspi:{node.name or 'button'}"

@@ -21,6 +21,7 @@ Storage rules enforced:
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -32,31 +33,34 @@ from .report import convert
 
 
 def dedupe(figures, rapport_md=None):
-    """Remove exact-duplicate files. Return list of (name, kept_name).
-    
-    Does not delete files referenced in rapport_md.
+    """Remove exact-duplicate files and rewrite report links to the kept one.
+
+    Return a list of (removed_name, kept_name).
     """
-    # Collect referenced figure names from rapport.md
-    referenced = set()
+    content = None
     if rapport_md and rapport_md.is_file():
         content = rapport_md.read_text(encoding="utf-8")
-        import re
-        for match in re.finditer(r'!\[.*?\]\((figures/[^)]+)\)', content):
-            referenced.add(Path(match.group(1)).name)
 
     seen, removed = {}, []
+    changed = False
     for path in sorted(figures.iterdir()):
         if not path.is_file():
             continue
-        # Skip if referenced in rapport.md
-        if path.name in referenced:
-            continue
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if digest in seen:
+            kept = seen[digest]
+            if content is not None:
+                old_ref = f"figures/{path.name}"
+                new_ref = f"figures/{kept}"
+                if old_ref in content:
+                    content = content.replace(old_ref, new_ref)
+                    changed = True
             path.unlink()
-            removed.append((path.name, seen[digest]))
+            removed.append((path.name, kept))
         else:
             seen[digest] = path.name
+    if changed and rapport_md is not None and content is not None:
+        rapport_md.write_text(content, encoding="utf-8")
     return removed
 
 
@@ -77,6 +81,20 @@ def recompress(figures):
     return pngs
 
 
+def _evidence_problems(directory: Path, figures: Path) -> list[str]:
+    """Gate the evidence records. Use evidence.jsonl, else the per-figure sidecars."""
+    from .evidence import gate_all, read_evidence
+
+    evidence_file = directory / "evidence.jsonl"
+    records = []
+    if evidence_file.is_file():
+        records.extend(read_evidence(evidence_file))
+    elif figures.is_dir():
+        for sidecar in sorted(figures.glob("*.evidence.json")):
+            records.extend(read_evidence(sidecar))
+    return gate_all(records)
+
+
 def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=None, name=None):
     directory = Path(directory).resolve()
     source = directory / "rapport.md"
@@ -85,6 +103,18 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
     figures = directory / "figures"
     capture = directory / "capture.sh"
     pngs = []
+
+    # Lint the report source. Warn by default, block only in strict mode.
+    from .report_lint import check, lint_file
+
+    lint_mode = check()
+    if lint_mode != "off":
+        problems = lint_file(source)
+        if problems:
+            report = "report lint:\n  " + "\n  ".join(problems)
+            if lint_mode == "strict":
+                sys.exit(f"build-report: {report}")
+            print(f"warning: {report}", file=sys.stderr)
 
     # Default output directory: output/ in the current directory
     if output_dir is None:
@@ -149,24 +179,40 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         say(f"  would run md2pdf -> {pdf_name}")
         return
 
+    # Evidence gate: a rejected or synthetic figure must never reach the report.
+    problems = _evidence_problems(directory, figures)
+    if problems:
+        sys.exit("build-report: evidence rejected:\n  " + "\n  ".join(problems))
+
     # Build in source directory first
     docx_src = directory / "rapport.docx"
     pdf_src = directory / "rapport.pdf"
-    if verbose:
-        say(f"  $ pandoc {source.name} -o {docx_src.name}")
-    run(["pandoc", source.name, "-o", docx_src.name,
-         "--resource-path=.", "--toc"], cwd=directory, check=True)
-    convert(str(source), str(pdf_src))
-
-    # Copy to output_dir with unique names
+    # Pandoc reads `: caption` below a table. The source uses the attr_list
+    # form that the PDF renderer understands, so hand pandoc a converted copy.
+    pandoc_src = directory / "rapport.pandoc.md"
+    pandoc_src.write_text(
+        re.sub(r'\{:\s*caption="([^"]*)"\s*\}', r": \1", source.read_text(encoding="utf-8")),
+        encoding="utf-8",
+    )
     docx_dst = output_dir / docx_name
     pdf_dst = output_dir / pdf_name
-    shutil.copy2(docx_src, docx_dst)
-    shutil.copy2(pdf_src, pdf_dst)
+    try:
+        if verbose:
+            say(f"  $ pandoc {pandoc_src.name} -o {docx_src.name}")
+        try:
+            run(["pandoc", pandoc_src.name, "-o", docx_src.name,
+                 "--resource-path=.", "--toc"], cwd=directory, check=True)
+        finally:
+            pandoc_src.unlink(missing_ok=True)
+        convert(str(source), str(pdf_src))
 
-    # Clean up generated files from source directory (storage rule: no PDF/DOCX in git)
-    docx_src.unlink(missing_ok=True)
-    pdf_src.unlink(missing_ok=True)
+        # Copy to output_dir with unique names
+        shutil.copy2(docx_src, docx_dst)
+        shutil.copy2(pdf_src, pdf_dst)
+    finally:
+        # Storage rule: no PDF or DOCX stays in the source folder.
+        docx_src.unlink(missing_ok=True)
+        pdf_src.unlink(missing_ok=True)
 
     outputs = [docx_dst, pdf_dst, *pngs]
     say(f"\nbuilt in {directory}")

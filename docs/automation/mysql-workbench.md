@@ -1,8 +1,43 @@
 # MySQL Workbench
 
 **Type:** GTK application (GTK3).
-**Best path:** AT-SPI (dogtail or pyatspi) for native, Playwright over CDP if Electron-based.
+**Best path:** a read-only SQL account, queried through `MySqlConnection`. AT-SPI
+for the GUI. Playwright over CDP only when the instance really answers on a port.
 **Fallback:** ydotool and `control.py`.
+
+## SQL path (preferred)
+
+Reading table data through a client is deterministic. It needs no click and no
+OCR. Put a read-only account in the cheatsheet:
+
+```yaml
+mysql-workbench:
+  db_host: "127.0.0.1"
+  db_port: 3306
+  user: "<read-only user>"
+  db_password: "<password>"
+  database: "DEVSOFT"
+```
+
+The `database` key is also required for the automatic `USE <database>` fix.
+Without it, the fix is skipped. Repo code has no database default.
+
+```python
+from autonomous_ia.apps.mysql import MySqlConnection, MySqlWorkbench
+from autonomous_ia.cheatsheet import get_app_config
+
+conn = MySqlConnection.from_config(get_app_config("mysql-workbench"))
+assert conn.probe() is None
+rows = conn.query("select count(*) from DEVSOFT.THEME")
+
+workbench = MySqlWorkbench(conn)
+workbench.assert_query("show databases", "DEVSOFT")
+workbench.capture("resultats", out_dir="figures")
+```
+
+Use this path from a script or a test. The plan runner has no SQL step yet: a
+`run` step stops with a clear message. For a plan, capture the Workbench window
+and use `text_present` on the visible result.
 
 ## Start with accessibility
 
@@ -47,7 +82,8 @@ The command finds the window, captures the screen, and crops to the window.
 
 ## Screenshots with validation + auto-fix (if Electron/CDP)
 
-Some MySQL Workbench versions support `--remote-debugging-port`:
+Some MySQL Workbench versions support `--remote-debugging-port`. Probe the port
+first. Do not assume it.
 
 ```bash
 mysql-workbench --remote-debugging-port=9222
@@ -73,6 +109,10 @@ Auto-fix strategies for MySQL Workbench (portable, generic):
 Machine-specific config in `~/.config/autonomous-ia/cheatsheet.yaml`:
 ```yaml
 mysql-workbench:
-  cdp_port: 9222
-  database: DEVSOFT
+  db_host: "127.0.0.1"
+  db_port: 3306
+  user: "<read-only user>"
+  db_password: "<password>"
+  database: "DEVSOFT"
+  window_match: "mysql-workbench"
 ```

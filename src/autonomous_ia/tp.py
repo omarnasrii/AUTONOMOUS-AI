@@ -1,0 +1,248 @@
+"""Validate, run, author, and replay a TP plan.
+
+The plan is checked before any app starts. A run collects figures, an evidence
+file, and a run manifest. The old ``autonomous-run-tp`` command stays unchanged.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import author
+from .backends.atspi import AtspiBackend
+from .backends.base import Action
+from .backends.cdp import CdpBackend
+from .backends.pixel import PixelBackend
+from .cheatsheet import get_app_config
+from .controller import Budget, Controller
+from .evidence import read_evidence, write_evidence
+from .manifest import verify_manifest, write_manifest
+from .plan import TpPlan, load_plan
+from .session import Session
+
+
+def plan_actions(plan: TpPlan) -> list[Action]:
+    """Turn plan steps into controller actions. Raise on an unsupported step."""
+    actions = []
+    for consigne in plan.consignes:
+        for step in consigne.steps:
+            where = f"consigne {consigne.id}"
+            if step.action == "capture":
+                actions.append(Action("capture", value=step.name, expect=step.expect))
+            elif step.action == "wait":
+                actions.append(Action("wait", timeout_s=float(step.timeout_s)))
+            elif step.action == "focus":
+                actions.append(Action("focus", target=(step.target or {}).get("window")))
+            elif step.action == "click":
+                target = step.target or {}
+                actions.append(
+                    Action("click", target=target.get("selector"),
+                           x=target.get("x"), y=target.get("y"))
+                )
+            elif step.action in ("type", "key"):
+                actions.append(Action(step.action, value=step.value))
+            elif step.action == "run":
+                raise ValueError(
+                    f"{where}: 'run' needs an app adapter, which this runner does not "
+                    "support yet. Use the MySQL CLI adapter or capture only."
+                )
+            else:
+                raise ValueError(f"{where}: action {step.action!r} is not runnable")
+    return actions
+
+
+def app_config(plan: TpPlan) -> dict:
+    """Read the first app and its cheatsheet values. One app per run for now."""
+    if not plan.apps:
+        raise ValueError("plan: an 'apps' entry is required to run")
+    if len(plan.apps) > 1:
+        raise ValueError(
+            "plan: this runner drives one app per run. Split the plan by app."
+        )
+    app = plan.apps[0]
+    config = get_app_config(app.get("name", ""))
+    merged = {**config, **{key: value for key, value in app.items() if key != "launcher"}}
+    merged.setdefault("app_name", app.get("name", ""))
+    return merged
+
+
+def build_backends(config: dict, out_dir: str | Path) -> list:
+    name = config.get("app_name") or config.get("name", "app")
+    backends = []
+    port = config.get("cdp_port")
+    if port:
+        backends.append(CdpBackend(int(port), out_dir))
+    backends.append(AtspiBackend(name))
+    window = config.get("window_match") or name
+    backends.append(PixelBackend(window, config.get("caption"), out_dir))
+    return backends
+
+
+def _deployment(plan: TpPlan, config: dict) -> dict:
+    return {
+        "apps": [{
+            "name": config.get("app_name"),
+            "container": config.get("container"),
+            "binary": config.get("binary"),
+            "window_match": config.get("window_match"),
+        }],
+        "display": config.get("display") or "wayland",
+    }
+
+
+def run_plan(plan: TpPlan, out_dir: str = "figures", budget: Budget | None = None,
+             report_dir: str | None = None, log=print) -> dict:
+    config = app_config(plan)
+    actions = plan_actions(plan)
+    out = Path(out_dir)
+    started_at = datetime.now(timezone.utc)
+    started = time.monotonic()
+    budget = budget or Budget()
+
+    session = Session(build_backends(config, out), deadline_s=budget.max_seconds)
+    controller = Controller(session, budget, out_dir=str(out), log=log)
+    try:
+        result = controller.run(actions, window=config.get("app_name"))
+    finally:
+        session.cleanup()
+    duration = time.monotonic() - started
+
+    evidence = []
+    for sidecar in sorted(out.glob("*.evidence.json")):
+        evidence.extend(read_evidence(sidecar))
+    evidence_path = out.parent / "evidence.jsonl"
+    if evidence:
+        write_evidence(evidence_path, evidence)
+
+    report_path = None
+    if report_dir and result.success:
+        report_path = author.write_report(plan, evidence, report_dir)
+
+    manifest = {
+        "version": 1,
+        "title": plan.title,
+        "started_at": started_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "duration_s": round(duration, 1),
+        "actions": [
+            {"kind": action.kind, "target": action.target, "value": action.value}
+            for action in actions
+        ],
+        "retries": result.retries,
+        "figures": [
+            {"figure": record.figure, "verdict": record.verdict, "sha256": record.sha256}
+            for record in evidence
+        ],
+        "evidence": str(evidence_path) if evidence else None,
+        "report": str(report_path) if report_path else None,
+        "deployment": _deployment(plan, config),
+        "orphans": session.orphans,
+    }
+    manifest_path = write_manifest(out.parent / "run.json", manifest)
+
+    return {
+        "success": result.success,
+        "reason": result.reason,
+        "figures": result.figures,
+        "retries": result.retries,
+        "evidence": str(evidence_path) if evidence else None,
+        "report": str(report_path) if report_path else None,
+        "manifest": str(manifest_path),
+        "steps": [step.__dict__ for step in result.steps],
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="autonomous-tp", description="Validate and run a TP plan"
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    validate = sub.add_parser("validate", help="check a plan.json")
+    validate.add_argument("--plan", required=True)
+
+    run = sub.add_parser("run", help="run a plan and collect figures")
+    run.add_argument("--plan", required=True)
+    run.add_argument("--out", default=None, help="figure directory")
+    run.add_argument("--report", default=None, help="report folder for rapport.md")
+    run.add_argument("--max-seconds", type=float, default=1800)
+    run.add_argument("--dry-run", action="store_true", help="print the actions, run nothing")
+
+    write = sub.add_parser("author", help="write rapport.md from verified evidence")
+    write.add_argument("--plan", required=True)
+    write.add_argument("--report", required=True)
+
+    replay = sub.add_parser("replay", help="re-check a recorded run")
+    replay.add_argument("--run", required=True, help="path to run.json")
+    replay.add_argument("--report", default=None, help="report folder that holds figures")
+
+    lint = sub.add_parser("lint", help="lint a report folder")
+    lint.add_argument("--report", required=True, help="folder that holds rapport.md")
+
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+
+    if args.command == "lint":
+        from .report_lint import lint_file
+
+        source = Path(args.report) / "rapport.md"
+        if not source.is_file():
+            sys.exit(f"autonomous-tp: {source} not found")
+        problems = lint_file(source)
+        print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False))
+        if problems:
+            sys.exit(1)
+        return
+
+    try:
+        if args.command == "replay":
+            problems = verify_manifest(args.run, args.report)
+            print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False))
+            if problems:
+                sys.exit(1)
+            return
+
+        plan = load_plan(args.plan)
+
+        if args.command == "validate":
+            actions = plan_actions(plan)
+            print(json.dumps({
+                "ok": True,
+                "title": plan.title,
+                "consignes": len(plan.consignes),
+                "actions": len(actions),
+            }, ensure_ascii=False))
+            return
+
+        if args.command == "author":
+            records = read_evidence(Path(args.report) / "evidence.jsonl")
+            path = author.write_report(plan, records, args.report)
+            print(json.dumps({"ok": True, "report": str(path)}, ensure_ascii=False))
+            return
+
+        actions = plan_actions(plan)
+        if args.dry_run:
+            print(json.dumps({
+                "dry_run": True,
+                "title": plan.title,
+                "actions": [
+                    {"kind": action.kind, "target": action.target, "value": action.value}
+                    for action in actions
+                ],
+            }, ensure_ascii=False))
+            return
+
+        out = args.out or (str(Path(args.report) / "figures") if args.report else "figures")
+        result = run_plan(plan, out, Budget(max_seconds=args.max_seconds),
+                          report_dir=args.report)
+        print(json.dumps(result, ensure_ascii=False))
+        if not result["success"]:
+            sys.exit(1)
+    except (ValueError, TypeError) as exc:
+        sys.exit(f"autonomous-tp: {exc}")
+
+
+if __name__ == "__main__":
+    main()

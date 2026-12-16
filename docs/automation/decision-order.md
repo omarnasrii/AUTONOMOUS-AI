@@ -57,13 +57,14 @@ Prerequisite: `ydotoold` runs (`systemctl --user is-active ydotool`).
 
 Limits:
 
-- No absolute mouse. Use relative moves only.
+- No absolute mouse. `control.goto` parks the pointer, then moves once.
 - A left click is `0xC0`, not `0x00`.
-- No pointer query. Use the `control.py` feedback loop.
+- Cursor detection is wrong on this compositor. Check a click by its effect.
+- `wtype` does not work here. Use `ydotool` for text and keys.
 
 ```python
 from autonomous_ia import control
-control.goto(45, 325)   # absolute coordinates, via feedback
+control.goto(45, 325)   # absolute coordinates, in one move
 control.click()         # left click
 control.move(10, 0)     # relative move
 ```
@@ -76,9 +77,11 @@ See [control](../scripts/control.md) for the details.
 |---|---|
 | Qt app absent from AT-SPI | Set `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` before you start the app. |
 | ydotool click does nothing | Use `0xC0`, not `0x00`. |
-| ydotool ignores an absolute move | Use relative moves. `control.goto()` handles this. |
+| ydotool ignores an absolute move | Use `control.goto()`. It parks the pointer, then moves once. |
+| A click lands on the wrong target | Cursor detection misreads this screen. Check the effect of the click, not the pointer. |
+| `wtype` prints "Compositor does not support the virtual keyboard protocol" | Use `ydotool` for text and keys. |
 | wkhtmltopdf has no page numbers | Use WeasyPrint. It is the default in `md2pdf`. |
-| Packet Tracer or Electron absent from AT-SPI | Use Playwright with `--remote-debugging-port`. |
+| Packet Tracer absent from AT-SPI | Type into an already-open device CLI. The canvas has no nodes and no CDP. |
 | The window position moves | Maximize the window first, or find the window again before each click. |
 
 `TOOLKIT.md` in the repository holds the full reference.

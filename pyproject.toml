@@ -32,19 +32,11 @@ ocr = [
     "onnxtr[cpu-headless]>=0.3",
     "opencv-python-headless>=4.8",
 ]
-vision-local = [
-    "ollama>=0.3",
-    "transformers>=4.40",
-    "torch>=2.2",
-    "accelerate>=0.28",
-]
-ui-parsing = [
-    "ultralytics>=8.2",
-    "florence-2>=0.1",
-]
 capture = [
     "scikit-image>=0.22",
-    "visual-guard[full]>=0.2",
+]
+input = [
+    "docling>=2.0",
 ]
 full = [
     "paddleocr>=2.7",
@@ -52,14 +44,8 @@ full = [
     "python-doctr>=0.11",
     "onnxtr[cpu-headless]>=0.3",
     "opencv-python-headless>=4.8",
-    "ollama>=0.3",
-    "transformers>=4.40",
-    "torch>=2.2",
-    "accelerate>=0.28",
-    "ultralytics>=8.2",
-    "florence-2>=0.1",
     "scikit-image>=0.22",
-    "visual-guard[full]>=0.2",
+    "docling>=2.0",
     "dogtail>=2.0",
 ]
 

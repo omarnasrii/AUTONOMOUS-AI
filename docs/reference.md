@@ -62,6 +62,132 @@ The package exposes its logic as importable functions. The console commands in
         - generate_capture_sh
         - main
 
+## TP plan runner
+
+::: autonomous_ia.tp
+    options:
+      members:
+        - plan_actions
+        - app_config
+        - build_backends
+        - run_plan
+        - main
+
+## Plan schema
+
+::: autonomous_ia.plan
+    options:
+      members:
+        - Assertion
+        - Step
+        - Consigne
+        - TpPlan
+        - validate_plan
+        - load_plan
+        - dump_plan
+
+## Session and controller
+
+::: autonomous_ia.session
+    options:
+      members:
+        - Session
+
+::: autonomous_ia.controller
+    options:
+      members:
+        - Budget
+        - Controller
+        - RunResult
+
+## Evidence and verification
+
+::: autonomous_ia.evidence
+    options:
+      members:
+        - Check
+        - EvidenceRecord
+        - Verdict
+        - read_evidence
+        - write_evidence
+        - gate
+        - gate_all
+
+::: autonomous_ia.verifier
+    options:
+      members:
+        - verify
+        - ocr_text
+        - ocr_problem
+        - sha256
+
+::: autonomous_ia.manifest
+    options:
+      members:
+        - write_manifest
+        - read_manifest
+        - verify_manifest
+
+## Report author and lint
+
+::: autonomous_ia.author
+    options:
+      members:
+        - write_report
+
+::: autonomous_ia.report_lint
+    options:
+      members:
+        - check
+        - lint_file
+
+::: autonomous_ia.vision
+    options:
+      members:
+        - enabled
+        - provider
+        - review
+
+## Backends and app adapters
+
+::: autonomous_ia.backends.registry
+    options:
+      members:
+        - select
+        - usable
+
+::: autonomous_ia.backends.pixel
+    options:
+      members:
+        - PixelBackend
+
+::: autonomous_ia.backends.atspi
+    options:
+      members:
+        - AtspiBackend
+        - available
+
+::: autonomous_ia.backends.cdp
+    options:
+      members:
+        - CdpBackend
+
+::: autonomous_ia.apps.mysql
+    options:
+      members:
+        - MySqlConnection
+        - MySqlWorkbench
+
+::: autonomous_ia.apps.packet_tracer
+    options:
+      members:
+        - PacketTracer
+
+::: autonomous_ia.apps.terminal
+    options:
+      members:
+        - Terminal
+
 ## Configuration
 
 ::: autonomous_ia.config

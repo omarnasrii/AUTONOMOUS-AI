@@ -1,0 +1,117 @@
+# tp
+
+Validate and run a TP plan. The plan states the consignes, the actions, and the
+assertions that prove each capture.
+
+```bash
+autonomous-tp validate --plan plan.json
+autonomous-tp run --plan plan.json --report tps/tp3
+autonomous-tp author --plan plan.json --report tps/tp3
+autonomous-tp replay --run tps/tp3/run.json --report tps/tp3
+autonomous-tp lint --report tps/tp3
+```
+
+| Option | Applies to | Effect |
+|---|---|---|
+| `--plan PATH` | validate, run, author | The plan file. |
+| `--report DIR` | run, author, replay, lint | Report folder. |
+| `--out DIR` | run | Figure directory. Default: `figures/` next to the plan. |
+| `--max-seconds N` | run | Deadline for the run. Default: 1800. |
+| `--dry-run` | run | Print the actions. Start nothing. |
+
+## Plan
+
+```json
+{
+  "version": 1,
+  "tp": {"title": "TP Reseau", "module": "Reseaux", "group": "INDIA"},
+  "apps": [{"name": "packet-tracer", "adapter": "packet_tracer"}],
+  "consignes": [
+    {
+      "id": "1",
+      "title": "Verifier la topologie",
+      "steps": [
+        {"action": "focus", "target": {"window": "Cisco Packet Tracer"}},
+        {"action": "capture", "name": "topology",
+         "expect": [{"kind": "no_error_phrase"}]}
+      ],
+      "evidence": ["topology"]
+    }
+  ]
+}
+```
+
+Rules:
+
+- Every consigne has an `id`, a `title`, steps, and at least one evidence figure.
+- Every capture has a simple `name` and at least one `expect`.
+- `expect` kinds: `file_valid`, `min_size`, `not_blank`, `window_title`,
+  `text_present`, `no_error_phrase`. `window_title` compares the text with
+  the real window title from the backend.
+- A run uses one app. A `run` step stops with a clear message, because it needs
+  an app adapter. Use focus, click, type, key, wait, and capture.
+
+## Run
+
+The runner picks a backend by capability:
+
+1. CDP when the app answers on its port.
+2. AT-SPI when the window is in the accessibility tree.
+3. Pixels: KWin focus plus an active-window capture.
+
+The controller stops on a failed assertion, a repeated action, two actions
+without progress, the action budget, or the deadline.
+
+## Keyboard
+
+This desktop does not offer the Wayland virtual-keyboard protocol, so `wtype`
+cannot type. The pixel backend uses `ydotool` for text and keys. A key step
+takes one key or a chord: `Return`, `Escape`, `ctrl+c`. Cleanup runs in a
+`finally` block and stops only the apps that the run started.
+
+Each capture writes `figures/<name>.evidence.json`. The run writes
+`evidence.jsonl` next to the figure folder. In the OpenCode plan tool, the
+default figure folder is `tps/<plan-stem>/figures`.
+
+## Author
+
+`run --report DIR` writes `rapport.md` after the run. The author uses verified
+evidence only:
+
+- a figure appears only when its record passes and the file exists
+- a result row appears only for a text check that passed
+- a consigne without a verified figure stops the author
+
+No result is invented. The text stays neutral, so each line is defensible.
+
+## Manifest and replay
+
+Each run writes `run.json`:
+
+```json
+{
+  "version": 1,
+  "title": "TP Reseau Entreprise",
+  "started_at": "2026-12-03T23:23:23Z",
+  "duration_s": 2.9,
+  "actions": [{"kind": "capture", "target": null, "value": "projet-ouvert"}],
+  "retries": 0,
+  "figures": [{"figure": "projet-ouvert", "verdict": "pass", "sha256": "..."}],
+  "evidence": "evidence.jsonl",
+  "deployment": {"apps": [{"name": "Cisco Packet Tracer",
+                           "container": "pt", "binary": "..."}],
+                 "display": "wayland"},
+  "orphans": []
+}
+```
+
+`replay` re-checks the run without a display. It confirms the schema, the action
+list, and the hash of every figure. A changed or missing figure fails the
+replay. A full UI replay needs the app, so it stays manual.
+
+## Lint
+
+`autonomous-tp lint` prints JSON and exits 1 on a violation. The same rules run
+inside `build-report`, in warn mode by default.
+
+See [Evidence and lint](../evidence.md).

@@ -1,16 +1,28 @@
 # Terminals
 
 **Type:** Qt (Konsole) or GTK (GNOME Terminal).
-**Best path:** shell injection with `wtype`, or AT-SPI for menus and buttons.
-**Fallback:** ydotool and `control.py`.
+**Best path:** `ydotool` typing into the focused window, or AT-SPI for menus and
+buttons.
+**Fallback:** `control.py` for the pointer.
 
-## Shell injection
+`wtype` is the usual Wayland text tool, but it fails on this desktop:
+`Compositor does not support the virtual keyboard protocol`. Use `ydotool`.
 
-`wtype` sends keystrokes to the focused window. This is the simplest path.
+## Typing into the focused window
+
+```python
+from autonomous_ia.backends.pixel import type_text, press_key
+
+type_text("ls -l")
+press_key("Return")
+```
+
+From a shell:
 
 ```bash
-wtype -M ctrl -k c -m ctrl   # Ctrl+C
-wtype "ls -l\n"              # type a command and press Enter
+ydotool type "ls -l"
+ydotool key 28                # Enter
+ydotool key 29:1 46:0         # Ctrl+C (down:up)
 ```
 
 ## AT-SPI for menus and buttons

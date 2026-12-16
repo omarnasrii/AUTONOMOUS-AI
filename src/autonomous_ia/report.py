@@ -11,6 +11,7 @@ Relative image paths resolve against the input file's folder.
 import contextlib
 import os
 import re
+import shutil
 import sys
 import tempfile
 
@@ -144,9 +145,17 @@ def anonymous_pdf():
         pydyf.PDF.write = original_write
 
 
-def convert(src, out):
-    doc = build_html(src)
+def convert(src, out, engine=None):
     base = os.path.dirname(os.path.abspath(src))
+    if engine == "typst":
+        if shutil.which("typst") is None:
+            raise SystemExit(
+                "md2pdf: the typst engine needs the typst binary. Install typst, or omit --typst."
+            )
+        run(['pandoc', src, '--pdf-engine=typst', '-V', 'papersize=a4',
+             f'--resource-path={base}', '-o', out], check=True)
+        return "typst"
+    doc = build_html(src)
     try:
         from weasyprint import HTML
     except ImportError:
@@ -170,15 +179,19 @@ def convert(src, out):
 
 
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
+    argv = list(sys.argv[1:] if argv is None else argv)
+    engine = None
+    if "--typst" in argv:
+        argv.remove("--typst")
+        engine = "typst"
     if not argv:
-        sys.exit("usage: md2pdf input.md [output.pdf]")
+        sys.exit("usage: md2pdf [--typst] input.md [output.pdf]")
     src = argv[0]
     if not os.path.isfile(src):
         sys.exit(f"md2pdf: no such file: {src}")
     out = argv[1] if len(argv) > 1 else os.path.splitext(src)[0] + '.pdf'
-    engine = convert(src, out)
-    print(f"wrote {out}  (engine: {engine})")
+    used = convert(src, out, engine=engine)
+    print(f"wrote {out}  (engine: {used})")
 
 
 if __name__ == '__main__':

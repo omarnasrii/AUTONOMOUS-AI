@@ -7,12 +7,13 @@ cheatsheet (`~/.config/autonomous-ia/cheatsheet.yaml`). Never hardcode them.
 
 Do not trust the app type in a guide. Test it in this order on the running app:
 
-1. Does it answer on a CDP port? Use Playwright. (Best for Electron apps.)
+1. Does it have a D-Bus interface, a CLI, or a script API? Use it.
 2. Does it appear in the accessibility tree? Use AT-SPI with a11y on.
-3. Neither? Use ydotool + `control.py`.
+3. Does it answer on a CDP port? Use Playwright. (Electron and CEF apps only.)
+4. Neither? Use ydotool + `control.py`.
 
-Many apps support both. Prefer CDP when a debug port answers, because it also
-lets the capture validate and auto-fix.
+`wtype` does not work on this compositor: no virtual-keyboard protocol. Use
+`ydotool` for text and keys.
 
 ## Validated Capture
 
@@ -28,84 +29,64 @@ The tool then runs: capture, OCR, fix, retake. It retries up to `--max-retries`.
 ---
 
 ## Cisco Packet Tracer
-**Type:** Electron-based (likely)
-**Best path:** Playwright via CDP
-**Setup:**
-```bash
-# Launch with debug port
-/opt/pt/packettracer --remote-debugging-port=9222
-# Or find the Electron binary and launch:
-# /usr/lib/packettracer/packettracer --remote-debugging-port=9222
-```
-**Automation:**
+**Type:** Qt. Not Electron. No CDP endpoint.
+**Best path:** an already-open device CLI, or the project file format.
+**Fallback:** AT-SPI (frame and toolbars only) -> ydotool.
+
+The canvas exposes no accessible nodes, and the device labels are not legible to
+OCR, even upscaled. Do not click the canvas to find a device.
+
+**Console path (proven):**
 ```python
-from playwright.async_api import async_playwright
+from autonomous_ia.backends.pixel import focus_window, type_text, press_key
 
-async def automate_packet_tracer():
-    async with async_playwright() as p:
-        browser = await p.chromium.connect_over_cdp("http://localhost:9222")
-        page = browser.contexts[0].pages[0]  # or find correct page
-        # Now use standard Playwright selectors
-        await page.click('button:has-text("Router")')
-        # ...
+focus_window("packettracer")
+type_text("show vlan brief")
+press_key("Return")
 ```
 
-**Fallback:** If not Electron, try AT-SPI (unlikely) → ydotool + control.py.
+Capture the window, then assert `text_present` for a line the command must
+print. Keep the command read-only.
+
+Packet Tracer may run in a distrobox container. Read `container`, `binary`, and
+`window_match` from the cheatsheet. It starts a `--progress-bar-server` helper
+every few seconds; the adapter prunes them. Close Packet Tracer when idle.
 
 ---
 
 ## MySQL Workbench
-**Type:** GTK in some versions, Electron in others. Test the running app.
-**Best path:** AT-SPI first, Playwright via CDP if the app answers on a port.
-**Prereq (CDP):** Launch with debug port:
-```bash
-mysql-workbench --remote-debugging-port=9222
+**Type:** GTK in this deployment.
+**Best path:** a read-only SQL account, queried through `MySqlConnection`.
+**Fallback:** AT-SPI for the GUI, then ydotool.
+
+Reading rows through a client is deterministic. It needs no click and no OCR.
+
+```python
+from autonomous_ia.apps.mysql import MySqlConnection, MySqlWorkbench
+from autonomous_ia.cheatsheet import get_app_config
+
+conn = MySqlConnection.from_config(get_app_config("mysql-workbench"))
+assert conn.probe() is None
+rows = conn.query("select count(*) from DEVSOFT.THEME")
+MySqlWorkbench(conn).assert_query("show databases", "DEVSOFT")
 ```
+
 **Prereq (AT-SPI):** `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` (Qt) or
 `GTK_MODULES=gail:atk-bridge` (GTK).
-**Automation:**
-```python
-from playwright.async_api import async_playwright
 
-async def automate():
-    async with async_playwright() as p:
-        browser = await p.chromium.connect_over_cdp("http://localhost:9222")
-        page = browser.contexts[0].pages[0]
-        
-        # Open connection to get query editor
-        conn = await page.query_selector('div.connectionTile[role="button"]')
-        await conn.click()
-        await asyncio.sleep(3)
-        
-        # Focus editor (Monaco Editor)
-        editor = await page.query_selector('.monaco-editor')
-        await editor.click()
-        
-        # Paste and Execute All
-        await page.keyboard.press('Control+a')
-        await page.keyboard.type(your_sql_script)
-        
-        exec_all = await page.query_selector('[role="button"]:has-text("Execute All")')
-        if exec_all:
-            await exec_all.click()
-        
-        await asyncio.sleep(10)
-        await page.screenshot(path="figures/result.png", full_page=True)
-        await browser.close()
-```
-
-**Fallback:** AT-SPI (limited support) → ydotool + control.py.
+Do not assume a CDP port exists. Probe it before you pass `--cdp-port`.
 
 ---
 
 ## Terminal Apps (Konsole, GNOME Terminal, etc.)
 **Type:** Qt/GTK
-**Best path:** AT-SPI (with a11y on) OR direct shell injection
-**Shell injection (simplest):**
-```bash
-# Send keystrokes to active terminal
-wtype -M ctrl -k c -m ctrl  # Ctrl+C
-wtype "command\n"           # Type command + Enter
+**Best path:** `ydotool` typing into the focused window, or AT-SPI for menus.
+**Typing:**
+```python
+from autonomous_ia.backends.pixel import type_text, press_key
+
+type_text("ls -l")
+press_key("Return")
 ```
 **AT-SPI (for menu/button clicks):**
 ```python
@@ -184,9 +165,9 @@ app = root.application('gedit')
 
 | App | Type | Primary | Fallback |
 |-----|------|---------|----------|
-| Packet Tracer | Electron | Playwright (CDP) | ydotool |
-| MySQL Workbench | GTK or Electron | CDP if a port answers, else AT-SPI | ydotool |
-| Terminal | Qt/GTK | Shell (wtype) / AT-SPI | ydotool |
+| Packet Tracer | Qt (container) | Open device CLI | ydotool |
+| MySQL Workbench | GTK | SQL adapter (read-only user) | AT-SPI, ydotool |
+| Terminal | Qt/GTK | ydotool typing / AT-SPI | ydotool |
 | Browsers | Native | Playwright (CDP) | — |
 | VS Code | Electron | Playwright (CDP) | ydotool |
 | LibreOffice | Custom | UNO API | ydotool |

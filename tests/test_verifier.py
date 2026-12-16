@@ -201,3 +201,76 @@ def test_missing_ocr_is_a_failure(tmp_path, monkeypatch):
 def test_ocr_problem_reports_missing_tool(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda cmd: None)
     assert "not found" in verifier.ocr_problem()
+
+
+def test_visual_regression_writes_a_diff_on_failure(tmp_path, monkeypatch):
+    from PIL import Image
+
+    monkeypatch.setattr(verifier, "_VISUAL_BASELINE_DIR", tmp_path / "baselines")
+    baseline = Image.new("RGB", (20, 20), "white")
+    baseline.save(tmp_path / "current.png")
+    score, reason = _check_regression_with_images(tmp_path, baseline)
+    assert reason and "diff:" in reason
+    assert list((tmp_path / "baselines" / "diffs").glob("*.png"))
+
+
+def _check_regression_with_images(tmp_path, baseline):
+    from PIL import Image
+
+    monkeypatch_dir = tmp_path / "baselines"
+    monkeypatch_dir.mkdir(parents=True, exist_ok=True)
+    baseline.save(monkeypatch_dir / "base.png")
+    current = Image.new("RGB", (20, 20), "white")
+    current.putpixel((5, 5), (0, 0, 0))
+    current_path = tmp_path / "current.png"
+    current.save(current_path)
+    passed, _, reason = verifier.check_visual_regression(
+        current_path, "base", threshold=1.0
+    )
+    assert passed is False
+    return passed, reason
+
+
+def test_ocr_text_appends_low_confidence_vlm_text(monkeypatch):
+    class Result:
+        text = "base text"
+        confidence = 0.1
+
+    class Ensemble:
+        available_engines = {"fake": object()}
+
+        def run(self, path):
+            return Result()
+
+    monkeypatch.setattr(verifier, "_get_ensemble", lambda: Ensemble())
+    monkeypatch.setattr(verifier, "_vlm_ocr", lambda path: "extra text")
+    assert "extra text" in verifier.ocr_text("dummy.png")
+
+
+def test_visual_regression_fails_without_scikit_image(tmp_path, monkeypatch):
+    from PIL import Image
+    import sys
+
+    monkeypatch.setattr(verifier, "_VISUAL_BASELINE_DIR", tmp_path / "baselines")
+    img = tmp_path / "a.png"
+    Image.new("RGB", (10, 10), "white").save(img)
+    verifier.check_visual_regression(img, "base")
+    monkeypatch.setitem(sys.modules, "skimage", None)
+    monkeypatch.setitem(sys.modules, "skimage.metrics", None)
+    passed, score, reason = verifier.check_visual_regression(img, "base")
+    assert passed is False
+    assert "scikit-image" in reason
+
+
+def test_ensemble_gets_a_default_cache_dir(monkeypatch, tmp_path):
+    seen = {}
+
+    def fake_create(**kwargs):
+        seen.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(verifier, "_OCR_ENSEMBLE", None)
+    monkeypatch.setattr(verifier, "create_ensemble", fake_create)
+    monkeypatch.setenv("AUTONOMOUS_IA_OCR_CACHE", str(tmp_path / "ocr"))
+    verifier._get_ensemble()
+    assert seen["cache_dir"] == tmp_path / "ocr"

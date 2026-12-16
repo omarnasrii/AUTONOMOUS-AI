@@ -18,6 +18,18 @@ ruff check src tests
 mkdocs build --strict
 ```
 
+## Check the package
+
+```bash
+python -m build --wheel
+python3 -m venv /tmp/wheel-venv
+/tmp/wheel-venv/bin/pip install dist/*.whl
+/tmp/wheel-venv/bin/autonomous-tp --help
+```
+
+If the build stops with `Operation not permitted` on `build/`, remove the stale
+`build/` folder. A container may own it.
+
 ## Documentation fallback
 
 Material for MkDocs reaches end of life in May 2027. Zensical is the fallback
@@ -45,6 +57,18 @@ generated notes and the built files. It does not publish to PyPI.
 
 ```
 src/autonomous_ia/     package source
+  tp.py                plan runner: validate, run, author, replay, lint
+  plan.py              plan schema and validation
+  session.py           one run: deadline, backend, captures, cleanup
+  controller.py        budget, retries, stop conditions
+  backends/            atspi, cdp, pixel, registry
+  apps/                packet_tracer, mysql, terminal adapters
+  verifier.py          deterministic checks
+  evidence.py          evidence records and the report gate
+  author.py            rapport.md from verified evidence
+  manifest.py          run.json and replay
+  report_lint.py       machine, tool, and placeholder checks
+  vision.py            optional vision check
   report.py            Markdown to PDF
   screenshot.py        screenshots
   control.py           pointer control

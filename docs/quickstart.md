@@ -49,8 +49,9 @@ autonomous-shot --auto konsole fig3  # crop to an app window (AT-SPI)
 ### With validation (Electron apps)
 
 ```bash
-# Start app with: mysql-workbench --remote-debugging-port=9222
-autonomous-shot --auto mysql-workbench result --validate --cdp-port 9222 --max-retries 3
+# Start the app with its debug port, only if the port answers:
+# code --remote-debugging-port=9222
+autonomous-shot --auto code result --validate --cdp-port 9222 --max-retries 3
 ```
 
 Each command writes a PNG into `figures/`. Reference the figure in the report:
@@ -81,6 +82,22 @@ autonomous-build-report .
 The command runs `capture.sh`, removes duplicate figures, recompresses the
 PNGs, writes `rapport.pdf` and `rapport.docx` to `output/`, and cleans up the
 source directory.
+
+## 7. Plan-driven report (with evidence)
+
+When each consigne needs its own figure and a proof, write a plan instead of a
+capture script:
+
+```bash
+autonomous-tp validate --plan plan.json
+autonomous-tp run --plan plan.json --report tps/tp3
+autonomous-tp author --plan plan.json --report tps/tp3
+autonomous-tp lint --report tps/tp3
+```
+
+The run writes one evidence record per figure and a `run.json` manifest. The
+author uses verified records only, so the report has no invented result. Read
+[tp](scripts/tp.md) and [Evidence and lint](evidence.md).
 
 ## Where files go
 

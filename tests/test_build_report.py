@@ -57,3 +57,97 @@ def test_main_parses_flags(tmp_path, capsys):
     build_report.main([str(tmp_path), "--dry-run", "--verbose"])
     out = capsys.readouterr().out
     assert "would scan" in out
+
+def test_evidence_gate_rejects_a_synthetic_figure(tmp_path):
+    from autonomous_ia.evidence import EvidenceRecord, write_evidence
+
+    _report(tmp_path)
+    write_evidence(
+        tmp_path / "evidence.jsonl",
+        [EvidenceRecord(figure="schema", source="synthetic", verdict="pass")],
+    )
+    with pytest.raises(SystemExit, match="evidence rejected"):
+        build_report.build(str(tmp_path), quiet=True)
+
+
+def test_evidence_gate_accepts_a_live_figure(tmp_path):
+    from autonomous_ia.evidence import EvidenceRecord, write_evidence
+
+    _report(tmp_path)
+    write_evidence(
+        tmp_path / "evidence.jsonl",
+        [EvidenceRecord(figure="schema", source="live", verdict="pass")],
+    )
+    build_report.build(str(tmp_path), dry_run=True, quiet=True)
+
+
+def test_lint_strict_blocks_a_forbidden_term(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AUTONOMOUS_IA_LINT", "strict")
+    (tmp_path / "rapport.md").write_text(
+        '---\ntitle: "T"\nauthor: "A"\ndate: "2026-12-03"\ngroup: "G"\nmodule: "M"\n---\n\n'
+        "Produit avec Playwright.\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="report lint"):
+        build_report.build(str(tmp_path), quiet=True)
+
+
+def test_lint_warn_does_not_block(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AUTONOMOUS_IA_LINT", "warn")
+    _report(tmp_path)
+    build_report.build(str(tmp_path), dry_run=True, quiet=True)
+    assert "report lint" in capsys.readouterr().err
+
+
+def test_lint_off_is_silent(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AUTONOMOUS_IA_LINT", "off")
+    _report(tmp_path)
+    build_report.build(str(tmp_path), dry_run=True, quiet=True)
+    assert capsys.readouterr().err == ""
+
+
+def test_evidence_gate_reads_figure_sidecars_without_jsonl(tmp_path):
+    from autonomous_ia.evidence import EvidenceRecord, write_evidence
+
+    _report(tmp_path)
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    write_evidence(
+        figures / "a.evidence.json",
+        [EvidenceRecord(figure="a", source="synthetic", verdict="pass")],
+    )
+    problems = build_report._evidence_problems(tmp_path, figures)
+    assert any("synthetic" in problem for problem in problems)
+
+
+def test_dedupe_rewrites_referenced_duplicates(tmp_path):
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    (figures / "a.png").write_bytes(b"same")
+    (figures / "b.png").write_bytes(b"same")
+    md = tmp_path / "rapport.md"
+    md.write_text("![x](figures/b.png)\n", encoding="utf-8")
+
+    removed = build_report.dedupe(figures, md)
+    assert removed == [("b.png", "a.png")]
+    assert not (figures / "b.png").exists()
+    assert "figures/a.png" in md.read_text(encoding="utf-8")
+
+
+def test_build_removes_docx_when_pdf_conversion_fails(tmp_path, monkeypatch):
+    _report(tmp_path)
+
+    def fake_run(cmd, **kwargs):
+        for arg in cmd:
+            if str(arg).endswith("rapport.docx"):
+                (tmp_path / "rapport.docx").write_bytes(b"docx")
+
+    def failing_convert(src, out):
+        raise RuntimeError("no pdf engine")
+
+    monkeypatch.setattr(build_report, "run", fake_run)
+    monkeypatch.setattr(build_report, "convert", failing_convert)
+    with pytest.raises(RuntimeError, match="no pdf engine"):
+        build_report.build(str(tmp_path), quiet=True)
+    assert not (tmp_path / "rapport.docx").exists()
+    assert not (tmp_path / "rapport.pandoc.md").exists()
