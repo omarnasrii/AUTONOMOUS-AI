@@ -5,16 +5,8 @@ import re
 
 from playwright.async_api import Page
 
-# Generic error patterns (case-insensitive)
-ERROR_PATTERNS = [
-    r'\berror\b', r'\bfailed\b', r'\bfailure\b',
-    r'\bexception\b', r'\binvalid\b', r'\bnot found\b', r'\bdenied\b',
-    r'\btimeout\b', r'\bcrash\b', r'\bunable to\b', r'\bcould not\b',
-    r'\berror code\b', r'\bstack trace\b', r'\bsyntax error\b',
-    r'\bdoesn\'t exist\b', r'\bdoes not exist\b', r'\bunknown\b',
-    r'\bconnection refused\b', r'\baccess denied\b', r'\bpermission\b',
-    r'\bnull\b', r'\bundefined\b',
-]
+from .patterns import ERROR_PATTERNS
+from .ocr_ensemble import run_ocr_ensemble_async
 
 # UI selectors that commonly indicate errors (generic across apps)
 ERROR_SELECTORS = [
@@ -30,13 +22,36 @@ RED_COLOR_PATTERNS = [
     'rgb(255, 69, 58)', '#ff453a',
 ]
 
+# Error taxonomy categories
+ERROR_CATEGORIES = {
+    "syntax": [r"syntax error", r"invalid syntax", r"malformed", r"parse error"],
+    "connection": [r"connection refused", r"timeout", r"network error", r"unreachable", r"dns"],
+    "permission": [r"access denied", r"permission denied", r"unauthorized", r"forbidden"],
+    "not_found": [r"not found", r"doesn't exist", r"does not exist", r"missing", r"unknown"],
+    "database": [r"database", r"table", r"schema", r"sql", r"query", r"constraint"],
+    "validation": [r"invalid input", r"validation failed", r"required field", r"format"],
+    "runtime": [r"exception", r"crash", r"stack trace", r"null", r"undefined", r"internal error"],
+    "ui": [r"dialog", r"alert", r"popup", r"modal", r"toast", r"notification"],
+}
+
+
+def categorize_error(text: str) -> str:
+    """Categorize an error message into a taxonomy category."""
+    text_lower = text.lower()
+    for category, patterns in ERROR_CATEGORIES.items():
+        for pattern in patterns:
+            if re.search(pattern, text_lower, re.IGNORECASE):
+                return category
+    return "unknown"
+
 
 class ErrorDetector:
     """Detect errors in a GUI application via Playwright and OCR."""
 
-    def __init__(self, page: Page, tesseract_cmd: str = 'tesseract'):
+    def __init__(self, page: Page, tesseract_cmd: str = 'tesseract', use_ensemble: bool = True):
         self.page = page
         self.tesseract_cmd = tesseract_cmd
+        self.use_ensemble = use_ensemble
         self.compiled_patterns = [re.compile(p, re.IGNORECASE) for p in ERROR_PATTERNS]
 
     async def check_page(self) -> list[dict]:
@@ -45,12 +60,15 @@ class ErrorDetector:
         errors.extend(await self._check_selectors())
         errors.extend(await self._check_red_colors())
         errors.extend(await self._check_ocr())
+        # Add category to each error
+        for error in errors:
+            error_text = error.get('text', '') + ' ' + error.get('context', '') + ' ' + error.get('match', '')
+            error['category'] = categorize_error(error_text)
         return errors
 
     async def _check_selectors(self) -> list[dict]:
         errors = []
         for selector in ERROR_SELECTORS:
-            # A missing selector is normal. Suppress lookup errors.
             with contextlib.suppress(Exception):
                 elements = await self.page.query_selector_all(selector)
                 for element in elements:
@@ -89,13 +107,25 @@ class ErrorDetector:
         return errors
 
     async def _check_ocr(self) -> list[dict]:
-        """OCR error detection on a fresh screenshot."""
+        """OCR error detection on a fresh screenshot using ensemble."""
         errors = []
-        # OCR is a best effort. Suppress a missing tesseract or a failed shot.
         with contextlib.suppress(Exception):
             screenshot_path = '/tmp/error_check.png'
             await self.page.screenshot(path=screenshot_path, full_page=True)
-            text = await self._run_tesseract(screenshot_path)
+
+            if self.use_ensemble:
+                try:
+                    result = await run_ocr_ensemble_async(screenshot_path)
+                    text = result.text
+                    # Use ensemble confidence for filtering
+                    if result.confidence < 0.3:
+                        return errors
+                except Exception:
+                    # Fallback to tesseract
+                    text = await self._run_tesseract(screenshot_path)
+            else:
+                text = await self._run_tesseract(screenshot_path)
+
             for pattern in self.compiled_patterns:
                 for match in pattern.finditer(text):
                     errors.append({
@@ -107,10 +137,20 @@ class ErrorDetector:
         return errors
 
     async def check_screenshot(self, screenshot_path: str) -> list[dict]:
-        """Check a saved screenshot file for errors via OCR."""
+        """Check a saved screenshot file for errors via OCR ensemble."""
         errors = []
         with contextlib.suppress(Exception):
-            text = await self._run_tesseract(screenshot_path)
+            if self.use_ensemble:
+                try:
+                    result = await run_ocr_ensemble_async(screenshot_path)
+                    text = result.text
+                    if result.confidence < 0.3:
+                        return errors
+                except Exception:
+                    text = await self._run_tesseract(screenshot_path)
+            else:
+                text = await self._run_tesseract(screenshot_path)
+
             for pattern in self.compiled_patterns:
                 for match in pattern.finditer(text):
                     errors.append({
