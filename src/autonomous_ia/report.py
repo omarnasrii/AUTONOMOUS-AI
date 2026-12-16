@@ -27,8 +27,11 @@ def logo_path() -> Path:
     return Path(__file__).resolve().parent / "templates" / "logo-ensam.png"
 
 
-def _logo_data_uri() -> str:
-    data = base64.b64encode(logo_path().read_bytes()).decode("ascii")
+def _logo_data_uri() -> str | None:
+    path = logo_path()
+    if not path.is_file():
+        return None
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
     return f"data:image/png;base64,{data}"
 
 CSS = """
@@ -125,7 +128,10 @@ def build_html(src):
         return str(meta.get(key, '')).strip()
 
     title, author, date = get('title'), get('author'), get('date')
-    head = f"<div class='doc-logo'><img src='{_logo_data_uri()}' alt='Logo ENSAM'></div>"
+    head = ""
+    logo = _logo_data_uri()
+    if logo:
+        head = f"<div class='doc-logo'><img src='{logo}' alt='Logo ENSAM'></div>"
     head += f"<h1 class='doctitle'>{title}</h1>" if title else ""
     sub = " — ".join(x for x in (author, date) if x)
     if sub:

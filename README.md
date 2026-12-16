@@ -61,8 +61,8 @@ flowchart LR
    verified evidence only. It does not invent a result.
 5. **The build enforces the rules.** `autonomous-build-report` runs the capture
    script, removes duplicates, recompresses PNGs, lints the source, rejects a
-   failed evidence record, and writes the PDF and DOCX with the ENSAM logo on
-   the first page.
+   failed evidence record, and writes the PDF and DOCX. When the local ENSAM
+   logo file exists, it goes on the first page.
 
 The same guarded controller runs every path: a plan, the one-command pipeline,
 and the model planner loop. The stop guard and the destructive-action check
@@ -450,7 +450,7 @@ src/autonomous_ia/
 ├── cheatsheet.py    machine-specific config loader
 ├── error_detector.py OCR + Playwright error detection
 ├── cli.py           console entry points
-└── templates/       report template and ENSAM logo
+└── templates/       report template (local logo not in git)
 scripts/             code2img, term2img, local TP helpers
 tests/               unit tests
 docs/                documentation site

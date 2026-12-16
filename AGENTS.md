@@ -129,9 +129,10 @@ plugin adds the tools `run_tp`, `tp_plan_validate`, `tp_run_plan`, and
 
 ## Storage Rules (enforced by build-report)
 
-- **Every report must show the ENSAM logo on its first page.** The logo is
-  `src/autonomous_ia/templates/logo-ensam.png`. `md2pdf` and `build-report` add
-  it automatically. Do not remove it.
+- **Every report must show the local ENSAM logo on its first page when the file
+  is present.** The logo is `src/autonomous_ia/templates/logo-ensam.png`. It is
+  not in git; keep it locally. `md2pdf` and `build-report` add it automatically
+  when the file exists.
 - Only source in git: `rapport.md`, `capture.sh`, code, `figures/` (regenerated)
 - No `*.pdf`, `*.docx`, `figures/*.png` committed
 - One figure per unique content (deduped)

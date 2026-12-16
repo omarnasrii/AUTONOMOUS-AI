@@ -35,11 +35,21 @@ def test_build_html_structures(tmp_path):
     html = report.build_html(str(_write_source(tmp_path)))
     assert "<h1 class='doctitle'>Test</h1>" in html
     assert "<p class='docmeta'>Me — 2026-01-01</p>" in html
-    assert "class='doc-logo'" in html
-    assert "Logo ENSAM" in html
+    if report.logo_path().is_file():
+        assert "class='doc-logo'" in html
+        assert "Logo ENSAM" in html
+    else:
+        assert "class='doc-logo'" not in html
     assert "<figure>" in html
     assert "<figcaption>Fig</figcaption>" in html
     assert "<caption>Table</caption>" in html
+
+
+def test_build_html_works_without_the_local_logo(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "logo_path", lambda: tmp_path / "missing.png")
+    html = report.build_html(str(_write_source(tmp_path)))
+    assert "class='doc-logo'" not in html
+    assert "<h1 class='doctitle'>Test</h1>" in html
 
 
 def test_md2pdf_writes_pdf(tmp_path):

@@ -29,6 +29,9 @@ tps/*
 
 # User-local automation notes (machine-specific app behaviors)
 .local-cheatsheet.md
+# Local ENSAM logo and TP topology generators (not part of the repo)
+src/autonomous_ia/templates/logo-ensam.png
+scripts/generate_topology*.py
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 .playwright/

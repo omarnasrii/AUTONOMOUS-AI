@@ -195,15 +195,16 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         r": \1",
         source.read_text(encoding="utf-8"),
     )
-    logo_line = f"![]({logo_path().resolve().as_posix()}){{width=4cm}}"
-    if content.startswith("---"):
-        parts = content.split("---", 2)
-        if len(parts) == 3:
-            content = f"---{parts[1]}---\n\n{logo_line}\n\n{parts[2].lstrip(chr(10))}"
+    if logo_path().is_file():
+        logo_line = f"![]({logo_path().resolve().as_posix()}){{width=4cm}}"
+        if content.startswith("---"):
+            parts = content.split("---", 2)
+            if len(parts) == 3:
+                content = f"---{parts[1]}---\n\n{logo_line}\n\n{parts[2].lstrip(chr(10))}"
+            else:
+                content = f"{logo_line}\n\n{content}"
         else:
             content = f"{logo_line}\n\n{content}"
-    else:
-        content = f"{logo_line}\n\n{content}"
     pandoc_src.write_text(content, encoding="utf-8")
     docx_dst = output_dir / docx_name
     pdf_dst = output_dir / pdf_name

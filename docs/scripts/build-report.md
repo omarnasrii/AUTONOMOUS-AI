@@ -47,7 +47,8 @@ my-report/
    `evidence.jsonl`. When `evidence.jsonl` does not exist, read the
    `figures/*.evidence.json` sidecars instead.
 6. **build** — write `rapport.docx` (pandoc) and `rapport.pdf` (md2pdf).
-   Both files start with the ENSAM logo on the first page.
+   When the local ENSAM logo file exists, both files start with it on the first
+   page.
 7. **cleanup** — remove generated PDF/DOCX from source directory (storage rule).
    Cleanup also runs when the PDF step fails.
 
