@@ -11,15 +11,19 @@ This file is read automatically when OpenCode starts in this directory.
    - Playwright (web/Electron)
    - Screenshot tools (spectacle, flameshot)
    - Validated capture and auto-fix (OCR, Playwright CDP)
-   - Document pipeline (tp, run-tp, md2pdf, build-report, pandoc)
+   - Document pipeline (tp, plan, run-tp, md2pdf, build-report, pandoc)
    - TP plan runner: validate, run, author, replay, lint
+   - Planner loop: `autonomous-plan` (model plans the steps)
+   - Safety: stop file, destructive-action check, stale-window check, redaction
    - Evidence records and the report gate
    - Pointer control helper (control.py)
    - Decision order for automation tasks
 
-2. **scripts/automation-cheatsheet.md** — Quick reference: which tool to try first, key gotchas
+2. **docs/automation/cheatsheet.md** — Quick reference: which tool to try first, key gotchas
 
-3. **scripts/app-automation-guide.md** — Per-app strategies (Packet Tracer, MySQL Workbench, terminals, browsers, VS Code, LibreOffice)
+3. **docs/automation/app-guide.md** — Per-app strategies (Packet Tracer, MySQL Workbench, terminals, browsers, VS Code, LibreOffice)
+
+4. **docs/safety.md** — Stop, confirm, and secret rules.
 
 ## Project Purpose
 
@@ -43,14 +47,30 @@ Automation toolkit for school TPs (travaux pratiques):
 | `autonomous-md2pdf report.md` | Build styled A4 PDF (WeasyPrint, auto-numbered) |
 | `autonomous-build-report dir/` | Run capture.sh, dedupe, recompress, build PDF/DOCX (outputs to output/) |
 | `autonomous-control <x> <y>` | Pointer control via ydotool (origin clamp, one move) |
-| `autonomous-tp validate --plan plan.json` | Check a plan before any app starts. |
+| `autonomous-tp validate --plan plan.json` | Check a plan before any app starts. Lists destructive steps. |
 | `autonomous-tp run --plan plan.json --report DIR` | Run a plan: figures, evidence, manifest, report. |
+| `autonomous-tp run --plan plan.json --allow-destructive` | Allow destructive actions (delete, drop table, erase, send mail). |
 | `autonomous-tp author --plan plan.json --report DIR` | Write `rapport.md` from verified evidence. |
 | `autonomous-tp replay --run DIR/run.json` | Re-check the figures of a past run. |
 | `autonomous-tp lint --report DIR` | Report violations as JSON. |
+| `autonomous-plan --goal "..." --app <name>` | Light model loop: observe, read command lines, run them. |
 
-The legacy wrappers in `scripts/` call the same code. The OpenCode plugin adds
-the tools `run_tp`, `tp_plan_validate`, `tp_run_plan`, and `tp_lint_report`.
+`scripts/code2img` and `scripts/term2img` are local image helpers. The OpenCode
+plugin adds the tools `run_tp`, `tp_plan_validate`, `tp_run_plan`, and
+`tp_lint_report`.
+
+## Safety and stop
+
+- Stop a run: create `/tmp/autonomous-ia.stop` (or the path in
+  `AUTONOMOUS_IA_STOP_FILE`) or press Ctrl+C. The session checks before each
+  action.
+- Destructive actions (`delete`, `drop table`, `erase`, `mkfs`, `rm -rf`,
+  `shutdown`, `send mail`) are refused unless you pass `--allow-destructive` or
+  set `AUTONOMOUS_IA_ALLOW_DESTRUCTIVE=1`.
+- A pixel click fails when the window moved since the last observation.
+- Error text redacts key values. Keys come from the environment only.
+- `autonomous-plan` needs `PLANNER_API_URL`, `PLANNER_API_KEY`, and
+  `PLANNER_MODEL`. Read `docs/scripts/plan.md` and `docs/safety.md`.
 
 ## OpenCode Plugins & Skills (configured)
 
@@ -109,6 +129,9 @@ the tools `run_tp`, `tp_plan_validate`, `tp_run_plan`, and `tp_lint_report`.
 
 ## Storage Rules (enforced by build-report)
 
+- **Every report must show the ENSAM logo on its first page.** The logo is
+  `src/autonomous_ia/templates/logo-ensam.png`. `md2pdf` and `build-report` add
+  it automatically. Do not remove it.
 - Only source in git: `rapport.md`, `capture.sh`, code, `figures/` (regenerated)
 - No `*.pdf`, `*.docx`, `figures/*.png` committed
 - One figure per unique content (deduped)
@@ -150,6 +173,11 @@ A figure enters the report only when its evidence record passes. Do not paste a
 result that no capture shows. Prefer the plugin tools `tp_plan_validate`,
 `tp_run_plan`, and `tp_lint_report` over shelling out. Read
 `docs/scripts/tp.md` and `docs/evidence.md` before the first plan.
+
+### "Do it with the model"
+When the user asks for a model-driven run, use
+`autonomous-plan --goal "..." --app <name>`. Read `docs/scripts/plan.md`. The
+same stop and destructive checks apply.
 
 ### "Capture this result in <app>"
 Capture a figure. When the app can show an error (red text, a dialog), turn on

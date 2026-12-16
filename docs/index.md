@@ -14,6 +14,7 @@ The preferred way is to open this repository in an AI agent and describe the
 task. The agent runs the commands below.
 
 - [Quickstart](quickstart.md) — install the toolkit and build your first report.
+- [Safety](safety.md) — stop a run, confirm destructive actions, protect secrets.
 - [Automation guide](automation/decision-order.md) — drive a GUI app on Wayland.
 - [Evidence and lint](evidence.md) — how a figure proves a result.
 
@@ -21,11 +22,13 @@ task. The agent runs the commands below.
 
 | Command | Purpose |
 |---|---|
+| `autonomous-run-tp --title "TP 1" --steps '[...]'` | Full pipeline: source, capture, report. |
 | `autonomous-new-report "TP 1"` | Create a report from the template. |
 | `autonomous-shot figure1` | Capture a figure into `figures/`. |
 | `autonomous-md2pdf report.md` | Build a styled A4 PDF. |
 | `autonomous-build-report .` | Regenerate figures and build PDF and DOCX. |
 | `autonomous-tp run --plan plan.json` | Run a plan: validated figures, evidence, report. |
+| `autonomous-plan --goal "..." --app <name>` | Let a model plan the actions in a loop. |
 | `autonomous-control X Y` | Move the pointer and click. |
 
 ## Requirements

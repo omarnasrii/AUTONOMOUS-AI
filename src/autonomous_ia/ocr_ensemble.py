@@ -24,9 +24,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
-from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+from PIL import Image, ImageEnhance, ImageFilter
 
 
 @dataclass
@@ -86,7 +85,7 @@ class TesseractEngine(OCREngine):
             )
             langs = set(proc.stdout.split())
             return {"eng", "fra"}.issubset(langs)
-        except Exception:
+        except Exception:  # noqa: BLE001 - a probe failure means unavailable
             return False
 
     def preprocess(self, image: Image.Image) -> Image.Image:
@@ -140,7 +139,7 @@ class TesseractEngine(OCREngine):
             text = "\n".join(" ".join(words) for words in lines.values())
             confidence = (sum(confs) / len(confs) / 100.0) if confs else 0.0
             return OCRResult(engine=self.name, text=text, confidence=confidence)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - report the engine error in the result
             return OCRResult(engine=self.name, text="", confidence=0.0, error=str(exc))
 
 
@@ -156,7 +155,7 @@ class PaddleOCREngine(OCREngine):
 
     def check_available(self) -> bool:
         try:
-            import paddleocr
+            import paddleocr  # noqa: F401 - availability check
             self.available = True
             return True
         except ImportError:
@@ -201,7 +200,7 @@ class PaddleOCREngine(OCREngine):
             full_text = "\n".join(texts)
             avg_conf = sum(confidences) / len(confidences) if confidences else 0.0
             return OCRResult(engine=self.name, text=full_text, confidence=avg_conf, regions=regions)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - report the engine error in the result
             return OCRResult(engine=self.name, text="", confidence=0.0, error=str(exc))
 
 
@@ -217,7 +216,7 @@ class EasyOCREngine(OCREngine):
 
     def check_available(self) -> bool:
         try:
-            import easyocr
+            import easyocr  # noqa: F401 - availability check
             self.available = True
             return True
         except ImportError:
@@ -254,7 +253,7 @@ class EasyOCREngine(OCREngine):
             full_text = "\n".join(texts)
             avg_conf = sum(confidences) / len(confidences) if confidences else 0.0
             return OCRResult(engine=self.name, text=full_text, confidence=avg_conf, regions=regions)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - report the engine error in the result
             return OCRResult(engine=self.name, text="", confidence=0.0, error=str(exc))
 
 
@@ -270,7 +269,7 @@ class DocTREngine(OCREngine):
 
     def check_available(self) -> bool:
         try:
-            import doctr
+            import doctr  # noqa: F401 - availability check
             self.available = True
             return True
         except ImportError:
@@ -279,8 +278,8 @@ class DocTREngine(OCREngine):
 
     def _get_predictor(self):
         if self._predictor is None:
-            from doctr.models import ocr_predictor
             import torch
+            from doctr.models import ocr_predictor
             self._predictor = ocr_predictor(pretrained=True)
             if self.use_gpu and torch.cuda.is_available():
                 self._predictor = self._predictor.cuda()
@@ -319,7 +318,7 @@ class DocTREngine(OCREngine):
             full_text = "\n".join(texts)
             avg_conf = sum(confidences) / len(confidences) if confidences else 0.0
             return OCRResult(engine=self.name, text=full_text, confidence=avg_conf, regions=regions)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - report the engine error in the result
             return OCRResult(engine=self.name, text="", confidence=0.0, error=str(exc))
 
 
@@ -334,7 +333,7 @@ class OnnxTREngine(OCREngine):
 
     def check_available(self) -> bool:
         try:
-            import onnxtr
+            import onnxtr  # noqa: F401 - availability check
             self.available = True
             return True
         except ImportError:
@@ -379,7 +378,7 @@ class OnnxTREngine(OCREngine):
             full_text = "\n".join(texts)
             avg_conf = sum(confidences) / len(confidences) if confidences else 0.0
             return OCRResult(engine=self.name, text=full_text, confidence=avg_conf, regions=regions)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - report the engine error in the result
             return OCRResult(engine=self.name, text="", confidence=0.0, error=str(exc))
 
 
@@ -456,7 +455,7 @@ class OCREnsemble:
                 engine_results=engine_results,
                 regions=data.get("regions", []),
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - a bad cache entry is ignored
             return None
 
     def _save_cache(self, image_hash: str, result: EnsembleResult):
@@ -480,7 +479,7 @@ class OCREnsemble:
                 "regions": result.regions,
             }
             path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - a failed cache write is ignored
             pass
 
     def _preprocess_image(self, image_path: str) -> Image.Image:
@@ -509,7 +508,7 @@ class OCREnsemble:
                 finally:
                     os.unlink(tmp.name)
             return result
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - report the engine error in the result
             return OCRResult(engine=engine_name, text="", confidence=0.0, error=str(exc))
 
     def run(self, image_path: str) -> EnsembleResult:

@@ -78,7 +78,7 @@ See [control](../scripts/control.md) for the details.
 | Qt app absent from AT-SPI | Set `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1` before you start the app. |
 | ydotool click does nothing | Use `0xC0`, not `0x00`. |
 | ydotool ignores an absolute move | Use `control.goto()`. It parks the pointer, then moves once. |
-| A click lands on the wrong target | Cursor detection misreads this screen. Check the effect of the click, not the pointer. |
+| A click lands on the wrong target | Cursor detection misreads this screen. Check the effect of the click, not the pointer. The pixel backend refuses a click when the window moved since the last observation. |
 | `wtype` prints "Compositor does not support the virtual keyboard protocol" | Use `ydotool` for text and keys. |
 | wkhtmltopdf has no page numbers | Use WeasyPrint. It is the default in `md2pdf`. |
 | Packet Tracer absent from AT-SPI | Type into an already-open device CLI. The canvas has no nodes and no CDP. |

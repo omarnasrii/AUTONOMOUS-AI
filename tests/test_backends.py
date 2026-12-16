@@ -15,6 +15,7 @@ from autonomous_ia.backends.registry import select, usable
 from autonomous_ia.controller import Budget, Controller
 from autonomous_ia.launcher import LaunchRecord
 from autonomous_ia.session import Session
+from autonomous_ia.stop import StopGuard
 
 
 class StubSession(Session):
@@ -27,6 +28,7 @@ class StubSession(Session):
         self.calls = []
         self.captured = []
         self.cleaned = False
+        self.guard = StopGuard()
 
     def remaining(self):
         return 100
@@ -207,7 +209,9 @@ def test_the_same_actions_replay_to_the_same_result():
 def test_capture_checks_the_actual_window_title(tmp_path, monkeypatch):
     from autonomous_ia import session as session_module
     from autonomous_ia.backends.base import (
-        Capability, Observation, ProbeResult,
+        Capability,
+        Observation,
+        ProbeResult,
     )
     from autonomous_ia.evidence import Verdict
 
@@ -216,7 +220,7 @@ def test_capture_checks_the_actual_window_title(tmp_path, monkeypatch):
 
     class Backend:
         name = "test"
-        capabilities = {Capability.SCREENSHOT}
+        capabilities: ClassVar[set[Capability]] = {Capability.SCREENSHOT}
 
         def probe(self):
             return ProbeResult(True)
@@ -234,6 +238,15 @@ def test_capture_checks_the_actual_window_title(tmp_path, monkeypatch):
     session = session_module.Session([Backend()])
     session.capture("fig", [], tmp_path)
     assert seen["window"] == "Real Window Title"
+
+
+def test_controller_records_step_timing():
+    session = StubSession(["a", "b"])
+    result = Controller(session, Budget(), log=lambda message: None).run(
+        [Action("click", x=1, y=1), Action("type", value="x")]
+    )
+    assert result.success is True
+    assert all(step.duration_ms >= 0 for step in result.steps)
 
 
 def test_pixel_probe_does_not_need_ydotoold(monkeypatch):

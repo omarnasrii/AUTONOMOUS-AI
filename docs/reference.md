@@ -98,7 +98,58 @@ The package exposes its logic as importable functions. The console commands in
       members:
         - Budget
         - Controller
+        - StepResult
         - RunResult
+
+## Safety, stop, and redaction
+
+::: autonomous_ia.stop
+    options:
+      members:
+        - StopGuard
+        - install_signal_handlers
+        - restore_signal_handlers
+        - default_stop_file
+
+::: autonomous_ia.safety
+    options:
+      members:
+        - is_destructive
+
+::: autonomous_ia.redact
+    options:
+      members:
+        - redact
+        - secrets_from_env
+
+::: autonomous_ia.errors
+    options:
+      members:
+        - ToolError
+        - CaptureError
+        - PointerError
+        - ValidationError
+        - StopError
+
+## Model providers and planner
+
+::: autonomous_ia.providers
+    options:
+      members:
+        - Config
+        - config_from_env
+        - chat
+
+::: autonomous_ia.planner
+    options:
+      members:
+        - PlanResult
+        - run_goal
+        - build_prompt
+        - parse_lines
+        - parse_line
+        - provider_from_env
+        - main
 
 ## Evidence and verification
 

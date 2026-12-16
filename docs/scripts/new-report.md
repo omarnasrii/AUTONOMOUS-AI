@@ -20,7 +20,7 @@ The command opens both files in VS Code, a Flatpak VS Code, or `xdg-open`.
 - The slug comes from the title. Non-alphanumeric characters become `-`.
 - The template sets `title` and `date` in the YAML front matter.
 - The command exits with an error if the file exists.
-- The generated `capture.sh` uses `autonomous-shot` (installed command), not `./scripts/shot`.
+- The generated `capture.sh` uses `autonomous-shot`.
 - Includes examples for validation and CDP-based auto-fix.
 
 ## Example capture.sh (generated)
@@ -38,8 +38,3 @@ set -euo pipefail
 # autonomous-shot --auto packet-tracer figure5 --validate --cdp-port 9223
 ```
 
-## Legacy wrapper
-
-```bash
-./scripts/new-report "TP 1"
-```

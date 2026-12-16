@@ -5,11 +5,13 @@ on two actions with no progress, on the action budget, or on the deadline.
 """
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 
 from .backends.base import Action, BackendError, Capability
-from .errors import ValidationError
+from .errors import StopError, ValidationError
+from .safety import is_destructive
 from .session import Session
 
 REQUIRED = {
@@ -35,6 +37,7 @@ class StepResult:
     ok: bool
     error: str | None = None
     figure: str | None = None
+    duration_ms: float = 0.0
 
 
 @dataclass
@@ -48,11 +51,15 @@ class RunResult:
 
 class Controller:
     def __init__(self, session: Session, budget: Budget | None = None,
-                 out_dir: str = "figures", log=print):
+                 out_dir: str = "figures", log=print,
+                 allow_destructive: bool | None = None):
         self.session = session
         self.budget = budget or Budget()
         self.out_dir = out_dir
         self.log = log
+        if allow_destructive is None:
+            allow_destructive = os.environ.get("AUTONOMOUS_IA_ALLOW_DESTRUCTIVE") == "1"
+        self.allow_destructive = allow_destructive
 
     def run(self, actions: list[Action], window: str | None = None) -> RunResult:
         result = RunResult(success=False)
@@ -61,6 +68,19 @@ class Controller:
         no_progress = 0
 
         for number, action in enumerate(actions, 1):
+            try:
+                self.session.guard.check()
+            except StopError as exc:
+                result.reason = f"stopped: {exc}"
+                return result
+            if is_destructive(action) and not self.allow_destructive:
+                result.steps.append(StepResult(action.kind, False, "needs confirmation"))
+                result.reason = (
+                    f"needs confirmation: destructive action {action.kind} "
+                    f"{action.value!r}. Pass --allow-destructive or set "
+                    "AUTONOMOUS_IA_ALLOW_DESTRUCTIVE=1 to allow it."
+                )
+                return result
             if number > self.budget.max_actions:
                 result.reason = f"action budget reached ({self.budget.max_actions})"
                 return result
@@ -77,8 +97,10 @@ class Controller:
 
             observation = None
             error = None
+            action_started = time.monotonic()
             for attempt in range(self.budget.max_retries_per_action + 1):
                 try:
+                    self.session.guard.check()
                     if action.kind == "wait":
                         time.sleep(action.timeout_s)
                         observation = previous or self.session.observe({Capability.WINDOWS})
@@ -93,6 +115,9 @@ class Controller:
                         observation = self.session.act(action, REQUIRED[action.kind])
                     error = None
                     break
+                except StopError as exc:
+                    result.reason = f"stopped: {exc}"
+                    return result
                 except (BackendError, ValidationError, TimeoutError) as exc:
                     error = str(exc)
                     result.retries += 1
@@ -101,12 +126,13 @@ class Controller:
                         self.log(f"[retry] {action.kind}: {error} (wait {delay}s)")
                         time.sleep(delay)
 
+            duration_ms = round((time.monotonic() - action_started) * 1000, 1)
             if error is not None:
-                result.steps.append(StepResult(action.kind, False, error))
+                result.steps.append(StepResult(action.kind, False, error, duration_ms=duration_ms))
                 result.reason = f"{action.kind} failed: {error}"
                 return result
 
-            result.steps.append(StepResult(action.kind, True))
+            result.steps.append(StepResult(action.kind, True, duration_ms=duration_ms))
             self.log(f"[ok] {action.kind}")
 
             if action.kind in CHANGES_STATE and previous is not None and observation is not None:

@@ -18,14 +18,18 @@ theme:
 nav:
   - Home: index.md
   - Quickstart: quickstart.md
+  - Safety: safety.md
   - Automation Guide:
       - Decision Order: automation/decision-order.md
+      - Cheatsheet: automation/cheatsheet.md
+      - App Guide: automation/app-guide.md
       - Packet Tracer: automation/packet-tracer.md
       - MySQL Workbench: automation/mysql-workbench.md
       - Terminals: automation/terminals.md
   - Scripts Reference:
       - run-tp: scripts/run-tp.md
       - tp: scripts/tp.md
+      - plan: scripts/plan.md
       - new-report: scripts/new-report.md
       - shot: scripts/shot.md
       - md2pdf: scripts/md2pdf.md
@@ -34,7 +38,6 @@ nav:
   - API Reference: reference.md
   - Evidence and lint: evidence.md
   - Configuration: config.md
-  - Contributing: contributing.md
 
 plugins:
   - search

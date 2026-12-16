@@ -58,6 +58,8 @@ running instance really answers on that port.
 |---|---|---|
 | `autonomous-shot` | `--dir` | the `figures_dir` setting |
 | `autonomous-md2pdf` | second argument | input path with `.pdf` |
+| `autonomous-tp run` | `--allow-destructive` | off |
+| `autonomous-plan` | `--goal`, `--app`, `--out`, `--max-turns`, `--allow-destructive` | see [plan](scripts/plan.md) |
 
 ## Environment variables
 
@@ -66,10 +68,15 @@ running instance really answers on that port.
 | `QT_LINUX_ACCESSIBILITY_ALWAYS_ON` | `1` | Make Qt apps visible to AT-SPI. Required for `shot --auto` on Qt apps. |
 | `QT_QPA_PLATFORM` | `wayland` | Set by `shot` for spectacle. |
 | `XDG_CONFIG_HOME` | a path | Change the config file location. |
-| `PYTHONPATH` | `src` | Set by the legacy wrappers in `scripts/`. |
+| `AUTONOMOUS_IA_STOP_FILE` | a path | Stop sentinel file. Default: `/tmp/autonomous-ia.stop`. |
+| `AUTONOMOUS_IA_ALLOW_DESTRUCTIVE` | `1` | Allow destructive actions such as delete or erase. |
 | `AUTONOMOUS_IA_LINT` | `warn` (default), `strict`, `off` | Report lint mode for `build-report`. `strict` blocks the build. |
 | `AUTONOMOUS_IA_VISION` | `1` | Turn on the optional vision check. It can only add a failure. |
 | `VISION_API_URL`, `VISION_API_KEY`, `VISION_MODEL` | provider values | Vision endpoint. Keep the key in the environment, never in a file. |
+| `PLANNER_API_URL`, `PLANNER_API_KEY`, `PLANNER_MODEL` | provider values | Planner endpoint for `autonomous-plan`. |
+| `AUTONOMOUS_IA_OCR_CACHE` | a path | OCR cache folder. |
+
+See [Safety](safety.md) for the stop file and destructive check.
 
 ## Accessibility setup
 

@@ -22,7 +22,9 @@ from .controller import Budget, Controller
 from .evidence import read_evidence, write_evidence
 from .manifest import verify_manifest, write_manifest
 from .plan import TpPlan, load_plan
+from .safety import is_destructive
 from .session import Session
+from .stop import StopGuard, install_signal_handlers, restore_signal_handlers
 
 
 def plan_actions(plan: TpPlan) -> list[Action]:
@@ -78,7 +80,7 @@ def build_backends(config: dict, out_dir: str | Path) -> list:
         backends.append(CdpBackend(int(port), out_dir))
     backends.append(AtspiBackend(name))
     window = config.get("window_match") or name
-    backends.append(PixelBackend(window, config.get("caption"), out_dir))
+    backends.append(PixelBackend(window, config.get("caption"), out_dir, app_name=name))
     return backends
 
 
@@ -95,7 +97,8 @@ def _deployment(plan: TpPlan, config: dict) -> dict:
 
 
 def run_plan(plan: TpPlan, out_dir: str = "figures", budget: Budget | None = None,
-             report_dir: str | None = None, log=print) -> dict:
+             report_dir: str | None = None, log=print,
+             allow_destructive: bool | None = None) -> dict:
     config = app_config(plan)
     actions = plan_actions(plan)
     out = Path(out_dir)
@@ -103,12 +106,19 @@ def run_plan(plan: TpPlan, out_dir: str = "figures", budget: Budget | None = Non
     started = time.monotonic()
     budget = budget or Budget()
 
-    session = Session(build_backends(config, out), deadline_s=budget.max_seconds)
-    controller = Controller(session, budget, out_dir=str(out), log=log)
+    guard = StopGuard()
+    guard.reset()
+    previous_handlers = install_signal_handlers(guard)
+    session = Session(build_backends(config, out), deadline_s=budget.max_seconds, guard=guard)
+    controller = Controller(
+        session, budget, out_dir=str(out), log=log,
+        allow_destructive=allow_destructive,
+    )
     try:
         result = controller.run(actions, window=config.get("app_name"))
     finally:
         session.cleanup()
+        restore_signal_handlers(previous_handlers)
     duration = time.monotonic() - started
 
     evidence = []
@@ -128,8 +138,13 @@ def run_plan(plan: TpPlan, out_dir: str = "figures", budget: Budget | None = Non
         "started_at": started_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "duration_s": round(duration, 1),
         "actions": [
-            {"kind": action.kind, "target": action.target, "value": action.value}
-            for action in actions
+            {
+                "kind": action.kind,
+                "target": action.target,
+                "value": action.value,
+                "duration_ms": result.steps[i].duration_ms if i < len(result.steps) else None,
+            }
+            for i, action in enumerate(actions)
         ],
         "retries": result.retries,
         "figures": [
@@ -170,6 +185,8 @@ def main(argv=None):
     run.add_argument("--report", default=None, help="report folder for rapport.md")
     run.add_argument("--max-seconds", type=float, default=1800)
     run.add_argument("--dry-run", action="store_true", help="print the actions, run nothing")
+    run.add_argument("--allow-destructive", action="store_true",
+                     help="allow actions that send, delete, or change credentials")
 
     write = sub.add_parser("author", help="write rapport.md from verified evidence")
     write.add_argument("--plan", required=True)
@@ -208,11 +225,13 @@ def main(argv=None):
 
         if args.command == "validate":
             actions = plan_actions(plan)
+            destructive = [action.value for action in actions if is_destructive(action)]
             print(json.dumps({
                 "ok": True,
                 "title": plan.title,
                 "consignes": len(plan.consignes),
                 "actions": len(actions),
+                "destructive": destructive,
             }, ensure_ascii=False))
             return
 
@@ -236,7 +255,8 @@ def main(argv=None):
 
         out = args.out or (str(Path(args.report) / "figures") if args.report else "figures")
         result = run_plan(plan, out, Budget(max_seconds=args.max_seconds),
-                          report_dir=args.report)
+                          report_dir=args.report,
+                          allow_destructive=True if args.allow_destructive else None)
         print(json.dumps(result, ensure_ascii=False))
         if not result["success"]:
             sys.exit(1)

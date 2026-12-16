@@ -35,6 +35,8 @@ def test_build_html_structures(tmp_path):
     html = report.build_html(str(_write_source(tmp_path)))
     assert "<h1 class='doctitle'>Test</h1>" in html
     assert "<p class='docmeta'>Me — 2026-01-01</p>" in html
+    assert "class='doc-logo'" in html
+    assert "Logo ENSAM" in html
     assert "<figure>" in html
     assert "<figcaption>Fig</figcaption>" in html
     assert "<caption>Table</caption>" in html

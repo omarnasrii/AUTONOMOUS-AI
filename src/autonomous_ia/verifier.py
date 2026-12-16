@@ -15,8 +15,8 @@ from pathlib import Path
 from PIL import Image, ImageStat
 
 from .evidence import Check, Verdict
+from .ocr_ensemble import OCREnsemble, create_ensemble
 from .patterns import COMPILED_PATTERNS
-from .ocr_ensemble import create_ensemble, OCREnsemble
 
 OCR_LANGS = "eng+fra"
 DEFAULT_MIN_WIDTH = 200
@@ -88,7 +88,7 @@ def ocr_text(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
                     if extra and extra.casefold() not in text.casefold():
                         text = text + "\n" + extra
                 return text
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - fall back to tesseract
         pass
     # Fallback to tesseract
     problem = ocr_problem(tesseract_cmd)
@@ -118,8 +118,8 @@ def ocr_text_ensemble(path: str | Path) -> tuple[str, float, list[dict]]:
 def _ssim_compare(img1: Image.Image, img2: Image.Image) -> float:
     """Compute SSIM between two images. Returns score 0-1 (1 = identical)."""
     try:
-        from skimage.metrics import structural_similarity
         import numpy as np
+        from skimage.metrics import structural_similarity
     except ImportError as exc:
         raise RuntimeError(
             "scikit-image is required for the visual regression check. "
@@ -213,7 +213,7 @@ def check_visual_regression(
                 if diff is not None:
                     reason += f" (diff: {diff})"
             return passed, score, reason
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - report the failed check
         return False, 0.0, f"visual regression check failed: {exc}"
 
 
@@ -243,7 +243,7 @@ def check_roi_ocr(
         import tempfile
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
             roi_img.save(tmp.name, "PNG")
-            text, conf, _ = ocr_text_ensemble(tmp.name)
+            text, _, _ = ocr_text_ensemble(tmp.name)
             import os
             os.unlink(tmp.name)
 
@@ -257,7 +257,7 @@ def check_roi_ocr(
                     return False, text, f"forbidden pattern found in ROI: {pattern}"
 
         return True, text, None
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - report the failed check
         return False, "", f"ROI OCR failed: {exc}"
 
 

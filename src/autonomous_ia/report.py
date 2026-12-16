@@ -8,17 +8,28 @@ Engines, in order of preference:
 
 Relative image paths resolve against the input file's folder.
 """
+import base64
 import contextlib
 import os
 import re
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 
 import markdown
 import yaml
 
 from .process import run
+
+
+def logo_path() -> Path:
+    return Path(__file__).resolve().parent / "templates" / "logo-ensam.png"
+
+
+def _logo_data_uri() -> str:
+    data = base64.b64encode(logo_path().read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{data}"
 
 CSS = """
 @page {
@@ -30,6 +41,9 @@ CSS = """
   }
 }
 @page :first { @bottom-center { content: ""; } }
+
+.doc-logo { text-align: center; margin: 0 0 6px; }
+.doc-logo img { width: 40mm; height: auto; }
 
 /* Auto-numbering counters */
 body { counter-reset: h2 figure table; }
@@ -111,7 +125,8 @@ def build_html(src):
         return str(meta.get(key, '')).strip()
 
     title, author, date = get('title'), get('author'), get('date')
-    head = f"<h1 class='doctitle'>{title}</h1>" if title else ""
+    head = f"<div class='doc-logo'><img src='{_logo_data_uri()}' alt='Logo ENSAM'></div>"
+    head += f"<h1 class='doctitle'>{title}</h1>" if title else ""
     sub = " — ".join(x for x in (author, date) if x)
     if sub:
         head += f"<p class='docmeta'>{sub}</p>"

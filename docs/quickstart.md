@@ -96,8 +96,10 @@ autonomous-tp lint --report tps/tp3
 ```
 
 The run writes one evidence record per figure and a `run.json` manifest. The
-author uses verified records only, so the report has no invented result. Read
-[tp](scripts/tp.md) and [Evidence and lint](evidence.md).
+author uses verified records only, so the report has no invented result. The
+run checks a stop file before each action and refuses destructive actions
+unless you pass `--allow-destructive`. Read [tp](scripts/tp.md),
+[plan](scripts/plan.md), [Safety](safety.md), and [Evidence and lint](evidence.md).
 
 ## Where files go
 

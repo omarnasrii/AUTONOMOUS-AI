@@ -16,6 +16,7 @@ from typing import ClassVar
 
 from .. import control
 from ..errors import ToolError
+from . import atspi
 from .base import (
     Action,
     ActionResult,
@@ -24,6 +25,11 @@ from .base import (
     Observation,
     ProbeResult,
 )
+
+
+def rect_changed(a, b, tol: int = 4) -> bool:
+    """Return True when a window rectangle moved or resized by more than tol."""
+    return any(abs(int(x) - int(y)) > tol for x, y in zip(a, b))
 
 KWIN = ["gdbus", "call", "--session", "--dest", "org.kde.KWin",
         "--object-path", "/Scripting"]
@@ -131,10 +137,19 @@ class PixelBackend:
     }
 
     def __init__(self, window_class: str, caption: str | None = None,
-                 capture_dir: str | Path = "."):
+                 capture_dir: str | Path = ".", app_name: str | None = None):
         self.window_class = window_class
         self.caption = caption
         self.capture_dir = Path(capture_dir)
+        self.app_name = app_name
+        self.rect = None
+
+    def _window_rect(self):
+        """Read the window rectangle through AT-SPI, or None when unavailable."""
+        if not self.app_name:
+            return None
+        found = atspi.find_window(self.app_name)
+        return tuple(int(value) for value in found[1:]) if found else None
 
     def probe(self) -> ProbeResult:
         for tool in ("spectacle", "ydotool", "gdbus"):
@@ -156,12 +171,16 @@ class PixelBackend:
         self.capture_dir.mkdir(parents=True, exist_ok=True)
         path = self.capture_dir / "active.png"
         capture_active(str(path))
+        self.rect = self._window_rect()
         return Observation(
             app=self.window_class,
             window=self.caption or self.window_class,
             screenshot=path,
             timestamp=time.time(),
-            meta={"image_hash": hashlib.sha256(path.read_bytes()).hexdigest()[:16]},
+            meta={
+                "image_hash": hashlib.sha256(path.read_bytes()).hexdigest()[:16],
+                "rect": self.rect,
+            },
         )
 
     def act(self, action: Action) -> ActionResult:
@@ -173,6 +192,11 @@ class PixelBackend:
             if action.x is None or action.y is None:
                 raise BackendError("click needs x and y")
             self.focus()
+            current = self._window_rect()
+            if self.rect is not None and current is not None and rect_changed(self.rect, current):
+                raise BackendError(
+                    f"window moved since the last observation: {self.rect} -> {current}"
+                )
             pos, ok = control.goto(action.x, action.y)
             if not ok:
                 raise BackendError(f"pointer did not reach the target, stopped at {pos}")

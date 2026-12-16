@@ -73,7 +73,8 @@ Rules:
 - The answer is cached by image hash.
 - A call budget caps a run (default 20).
 - A malformed answer changes nothing.
-- A provider error changes nothing. The capture continues.
+- A provider error changes nothing. The capture continues. Error text is
+  redacted before it is shown.
 - Low-confidence OCR adds a second transcript. Set
   `VISION_OCR_MIN_CONFIDENCE` to change the trigger (default `0.5`).
 - OCR results are cached by image hash in `~/.cache/autonomous-ia/ocr`. Set

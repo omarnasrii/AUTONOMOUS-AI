@@ -285,8 +285,7 @@ autonomous-md2pdf tp-1-reseaux-<date>.md   # writes <name>.pdf
 autonomous-md2pdf in.md out.pdf            # explicit output path
 ```
 
-The installed commands are on `PATH` after `pip install -e .`. The legacy
-wrappers in `scripts/` call the same code.
+The installed commands are on `PATH` after `pip install -e .`.
 
 Output features: A4 page size, 20/16 mm margins, page numbers (`2 / 2`), styled
 tables, code blocks, and blockquotes. Relative image paths resolve against the
@@ -408,6 +407,21 @@ one move lands on target. Verify a click by its effect, not by the cursor.
 
 The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 
+## Stop and destructive actions
+
+- Stop a run: create `/tmp/autonomous-ia.stop` (or the path in
+  `AUTONOMOUS_IA_STOP_FILE`) or press Ctrl+C. `Session` checks the stop guard
+  before each action.
+- Destructive actions (`delete`, `drop table`, `truncate`, `erase`, `mkfs`,
+  `rm -rf`, `shutdown`, `send mail`) are refused unless you pass
+  `--allow-destructive` or set `AUTONOMOUS_IA_ALLOW_DESTRUCTIVE=1`.
+- A pixel click fails when the window moved more than 4 px since the last
+  observation. The check reads the window rectangle through AT-SPI.
+- Error text passes through `redact()`. Keys come from the environment only.
+- `autonomous-plan` runs a light model loop. Set `PLANNER_API_URL`,
+  `PLANNER_API_KEY`, and `PLANNER_MODEL`. See `docs/scripts/plan.md`.
+- Full rules: `docs/safety.md` and `SECURITY.md`.
+
 ## Folder layout
 
 | Path | Contents |
@@ -415,6 +429,7 @@ The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 | `TOOLKIT.md` | This reference file. |
 | `autonomous-run-tp` | Whole pipeline in one step: source, launch, validated capture, PDF/DOCX. |
 | `autonomous-tp` | Plan runner: validate, run, author, replay, lint. Writes evidence and a manifest. |
+| `autonomous-plan` | Light model planning loop: observe, command lines, controller. |
 | `autonomous-md2pdf` | Markdown to PDF converter (A4, page numbers). |
 | `autonomous-build-report` | Rebuild a report folder from source. Enforces the storage rules. |
 | `scripts/code2img` | Source file to syntax-highlighted PNG. |
@@ -522,6 +537,10 @@ app starts. OpenCode also exposes this as the native tool `run_tp`.
 
 For several consignes with one proof each, use `autonomous-tp` instead. See
 [Plan-driven TP](#plan-driven-tp-autonomous-tp).
+
+For a goal where the model plans the steps, use `autonomous-plan --goal "..." --app <name>`.
+It uses the same controller, stop guard, and destructive check. See
+`docs/scripts/plan.md`.
 
 ### Or step by step
 
@@ -681,6 +700,9 @@ that path: it can validate the image and fix the app before the retake.
   legible to OCR, even upscaled. Type console commands into an already-open CLI.
 - **Qt needs `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`** for AT-SPI to see it.
 - **Electron and WebKit apps expose no useful AT-SPI tree.** Use the pixel path.
-- **Window positions are not stable.** KDE may retile windows. Re-detect the
-  target before every click, or maximize the window first.
+- **Window positions are not stable.** KDE may retile windows. The pixel
+  backend refuses a coordinate click when the window moved since the last
+  observation. Re-observe before the click.
+- **The stop guard checks between actions.** It does not interrupt one action in
+  the middle.
 - **Screenshots do not show the pointer** unless you pass `-p`.

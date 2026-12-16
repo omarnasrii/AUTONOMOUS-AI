@@ -85,8 +85,3 @@ mysql-workbench:
 
 Packet Tracer has no CDP endpoint. Capture its window and validate by OCR.
 
-## Legacy wrapper
-
-```bash
-./scripts/shot --full figure2
-```

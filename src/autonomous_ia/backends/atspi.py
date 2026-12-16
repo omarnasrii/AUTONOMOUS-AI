@@ -102,7 +102,7 @@ def iter_nodes(node, max_depth: int = 12):
             continue
         try:
             count = current.childCount
-        except Exception:  # noqa: BLE001 - a broken node is skipped
+        except Exception:  # noqa: BLE001, S112 - a broken node is skipped
             continue
         for index in range(count - 1, -1, -1):
             try:
@@ -198,7 +198,7 @@ def _set_text(node, text: str) -> str:
     editable = node.queryEditableText()
     try:
         editable.setTextContents(text)
-    except Exception:  # noqa: BLE001 - try the insert path below
+    except Exception:  # noqa: BLE001, S110 - try the insert path below
         pass
     if _text_of(node) == text:
         return "set_text_contents"
@@ -206,7 +206,7 @@ def _set_text(node, text: str) -> str:
     try:
         editable.deleteText(0, len(current))
         editable.insertText(0, text, len(text))
-    except Exception as exc:  # noqa: BLE001 - report a clear backend error
+    except Exception as exc:  # report a clear backend error
         raise BackendError(f"AT-SPI type failed: {exc}") from exc
     if _text_of(node) == text:
         return "insert_text"
@@ -276,7 +276,7 @@ class AtspiBackend:
                 raise BackendError(f"no widget named {action.target!r}")
             try:
                 _click_node(node)
-            except Exception as exc:  # noqa: BLE001 - report a clear backend error
+            except Exception as exc:  # report a clear backend error
                 raise BackendError(f"AT-SPI click failed: {exc}") from exc
         elif action.kind == "type":
             text = action.value or ""

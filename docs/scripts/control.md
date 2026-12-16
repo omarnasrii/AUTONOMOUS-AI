@@ -48,8 +48,3 @@ click by its effect, not by the cursor.
 - A second screen changes the pixel mapping. Re-check the target on a multi-head
   layout.
 
-## Legacy wrapper
-
-```bash
-./scripts/control.py 400 300
-```

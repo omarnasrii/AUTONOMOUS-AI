@@ -13,6 +13,7 @@ from .backends.base import Action, Backend, Capability, Observation
 from .backends.registry import select
 from .errors import ValidationError
 from .launcher import HostLauncher, LaunchRecord, is_alive
+from .stop import StopGuard
 from .verifier import verify
 
 
@@ -23,11 +24,13 @@ class Session:
     started: float = field(default_factory=time.monotonic)
     owned: list[tuple[HostLauncher, LaunchRecord]] = field(default_factory=list)
     orphans: list[int] = field(default_factory=list)
+    guard: StopGuard = field(default_factory=StopGuard)
 
     def remaining(self) -> float:
         return self.deadline_s - (time.monotonic() - self.started)
 
-    def _check_deadline(self) -> None:
+    def _check(self) -> None:
+        self.guard.check()
         if self.remaining() <= 0:
             raise TimeoutError("session deadline reached")
 
@@ -35,11 +38,11 @@ class Session:
         return select(self.backends, required)
 
     def observe(self, required: set[Capability], target: str | None = None) -> Observation:
-        self._check_deadline()
+        self._check()
         return self.backend(required).observe(target)
 
     def act(self, action: Action, required: set[Capability]) -> Observation:
-        self._check_deadline()
+        self._check()
         return self.backend(required).act(action).observation
 
     def capture(self, name: str, assertions: list, out_dir: str | Path,
@@ -47,7 +50,7 @@ class Session:
         """Capture the active app, verify it, and return (path, verdict)."""
         from . import screenshot
 
-        self._check_deadline()
+        self._check()
         backend = self.backend({Capability.SCREENSHOT})
         observation = backend.observe()
         path = Path(out_dir) / f"{name}.png"

@@ -11,14 +11,13 @@ The answer is cached by image hash, so a retry costs nothing.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import os
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import providers
 from .evidence import Check, Verdict
 from .verifier import sha256
 
@@ -56,33 +55,12 @@ def provider():
 
 def provider_for(prompt: str):
     """Return a provider for a custom prompt. None when the config is missing."""
-    url = os.environ.get("VISION_API_URL", "").rstrip("/")
-    key = os.environ.get("VISION_API_KEY", "")
-    model = os.environ.get("VISION_MODEL", "")
-    if not (url and key and model):
+    config = providers.config_from_env("VISION")
+    if config is None:
         return None
 
     def ask(image: bytes) -> str:
-        payload = {
-            "model": model,
-            "messages": [{
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {
-                        "url": "data:image/png;base64," + base64.b64encode(image).decode()
-                    }},
-                ],
-            }],
-        }
-        request = urllib.request.Request(
-            f"{url}/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
-        )
-        with urllib.request.urlopen(request, timeout=60) as response:
-            data = json.load(response)
-        return data["choices"][0]["message"]["content"]
+        return providers.chat(config, prompt, image)
 
     return ask
 

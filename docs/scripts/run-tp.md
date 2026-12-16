@@ -1,5 +1,8 @@
 # run-tp
 
+Legacy full pipeline. For new work with proof per step, prefer `autonomous-tp`
+or `autonomous-plan`.
+
 Run a full TP automatically: create report, capture screenshots, build PDF/DOCX.
 
 Designed for agent use — single command, returns JSON with output paths.

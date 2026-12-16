@@ -40,8 +40,6 @@ the line as a table row.
 
 Relative image paths resolve against the input file folder.
 
-## Legacy wrapper
+The ENSAM logo (`logo-ensam.png`) is added to the first page of every report.
+`md2pdf` adds it to the PDF. `build-report` adds it to the PDF and the DOCX.
 
-```bash
-./scripts/md2pdf report.md
-```

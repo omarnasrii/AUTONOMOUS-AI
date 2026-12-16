@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .process import run
-from .report import convert
+from .report import convert, logo_path
 
 
 def dedupe(figures, rapport_md=None):
@@ -190,10 +190,21 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
     # Pandoc reads `: caption` below a table. The source uses the attr_list
     # form that the PDF renderer understands, so hand pandoc a converted copy.
     pandoc_src = directory / "rapport.pandoc.md"
-    pandoc_src.write_text(
-        re.sub(r'\{:\s*caption="([^"]*)"\s*\}', r": \1", source.read_text(encoding="utf-8")),
-        encoding="utf-8",
+    content = re.sub(
+        r'\{:\s*caption="([^"]*)"\s*\}',
+        r": \1",
+        source.read_text(encoding="utf-8"),
     )
+    logo_line = f"![]({logo_path().resolve().as_posix()}){{width=4cm}}"
+    if content.startswith("---"):
+        parts = content.split("---", 2)
+        if len(parts) == 3:
+            content = f"---{parts[1]}---\n\n{logo_line}\n\n{parts[2].lstrip(chr(10))}"
+        else:
+            content = f"{logo_line}\n\n{content}"
+    else:
+        content = f"{logo_line}\n\n{content}"
+    pandoc_src.write_text(content, encoding="utf-8")
     docx_dst = output_dir / docx_name
     pdf_dst = output_dir / pdf_name
     try:

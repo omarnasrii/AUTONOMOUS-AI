@@ -4,6 +4,7 @@ Images are generated in code, so the repository stays small.
 """
 import shutil
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -209,7 +210,7 @@ def test_visual_regression_writes_a_diff_on_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(verifier, "_VISUAL_BASELINE_DIR", tmp_path / "baselines")
     baseline = Image.new("RGB", (20, 20), "white")
     baseline.save(tmp_path / "current.png")
-    score, reason = _check_regression_with_images(tmp_path, baseline)
+    _score, reason = _check_regression_with_images(tmp_path, baseline)
     assert reason and "diff:" in reason
     assert list((tmp_path / "baselines" / "diffs").glob("*.png"))
 
@@ -237,7 +238,7 @@ def test_ocr_text_appends_low_confidence_vlm_text(monkeypatch):
         confidence = 0.1
 
     class Ensemble:
-        available_engines = {"fake": object()}
+        available_engines: ClassVar[dict] = {"fake": object()}
 
         def run(self, path):
             return Result()
@@ -248,8 +249,9 @@ def test_ocr_text_appends_low_confidence_vlm_text(monkeypatch):
 
 
 def test_visual_regression_fails_without_scikit_image(tmp_path, monkeypatch):
-    from PIL import Image
     import sys
+
+    from PIL import Image
 
     monkeypatch.setattr(verifier, "_VISUAL_BASELINE_DIR", tmp_path / "baselines")
     img = tmp_path / "a.png"
@@ -257,7 +259,7 @@ def test_visual_regression_fails_without_scikit_image(tmp_path, monkeypatch):
     verifier.check_visual_regression(img, "base")
     monkeypatch.setitem(sys.modules, "skimage", None)
     monkeypatch.setitem(sys.modules, "skimage.metrics", None)
-    passed, score, reason = verifier.check_visual_regression(img, "base")
+    passed, _score, reason = verifier.check_visual_regression(img, "base")
     assert passed is False
     assert "scikit-image" in reason
 

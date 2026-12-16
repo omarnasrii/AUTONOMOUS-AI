@@ -15,3 +15,7 @@ class PointerError(RuntimeError):
 
 class ValidationError(RuntimeError):
     """A figure failed validation or could not be validated."""
+
+
+class StopError(RuntimeError):
+    """The run was stopped by the user or the stop file."""

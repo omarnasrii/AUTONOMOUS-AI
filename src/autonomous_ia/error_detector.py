@@ -5,8 +5,9 @@ import re
 
 from playwright.async_api import Page
 
-from .patterns import ERROR_PATTERNS
 from .ocr_ensemble import run_ocr_ensemble_async
+from .patterns import ERROR_PATTERNS
+from .redact import redact
 
 # UI selectors that commonly indicate errors (generic across apps)
 ERROR_SELECTORS = [
@@ -113,7 +114,7 @@ class ErrorDetector:
                 result = await run_ocr_ensemble_async(screenshot_path)
                 if result.confidence >= 0.3:
                     return result.text
-            except Exception:  # noqa: BLE001 - try the tesseract fallback
+            except Exception:  # noqa: BLE001, S110 - try the tesseract fallback
                 pass
         return await self._run_tesseract(screenshot_path)
 
@@ -125,7 +126,7 @@ class ErrorDetector:
             text = await self._ocr_text(screenshot_path)
         except Exception as exc:  # noqa: BLE001 - a failed OCR check is an error
             return [{
-                'source': 'ocr', 'text': f'OCR unavailable: {exc}',
+                'source': 'ocr', 'text': f'OCR unavailable: {redact(str(exc))}',
                 'match': '', 'context': '', 'category': 'runtime',
             }]
         return [
@@ -143,7 +144,7 @@ class ErrorDetector:
             text = await self._ocr_text(screenshot_path)
         except Exception as exc:  # noqa: BLE001 - a failed OCR check is an error
             return [{
-                'source': 'ocr_file', 'text': f'OCR unavailable: {exc}',
+                'source': 'ocr_file', 'text': f'OCR unavailable: {redact(str(exc))}',
                 'match': '', 'context': '', 'file': screenshot_path,
                 'category': 'runtime',
             }]
@@ -165,7 +166,7 @@ class ErrorDetector:
         )
         stdout, stderr = await proc.communicate()
         if proc.returncode != 0:
-            message = stderr.decode('utf-8', errors='ignore').strip()[:200]
+            message = redact(stderr.decode('utf-8', errors='ignore').strip())[:200]
             raise RuntimeError(f"tesseract failed: {message or proc.returncode}")
         return stdout.decode('utf-8', errors='ignore')
 

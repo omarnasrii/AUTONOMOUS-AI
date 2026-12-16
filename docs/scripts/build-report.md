@@ -47,6 +47,7 @@ my-report/
    `evidence.jsonl`. When `evidence.jsonl` does not exist, read the
    `figures/*.evidence.json` sidecars instead.
 6. **build** — write `rapport.docx` (pandoc) and `rapport.pdf` (md2pdf).
+   Both files start with the ENSAM logo on the first page.
 7. **cleanup** — remove generated PDF/DOCX from source directory (storage rule).
    Cleanup also runs when the PDF step fails.
 
@@ -71,8 +72,3 @@ The built PDF carries no producer name, so the file looks hand-made.
 - `pandoc` for the DOCX output.
 - `ImageMagick` (`magick` or `mogrify`) for PNG recompression.
 
-## Legacy wrapper
-
-```bash
-./scripts/build-report .
-```

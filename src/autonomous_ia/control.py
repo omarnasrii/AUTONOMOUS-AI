@@ -71,9 +71,9 @@ def goto(tx, ty, tol=8):
     if shutil.which("wdotool"):
         # shortcut: the wdotool absolute-move path is not verified on this desktop; test before relying on it
         try:
-            run(['wdotool', 'mousemove', str(int(round(tx))), str(int(round(ty)))])
+            run(['wdotool', 'mousemove', str(round(tx)), str(round(ty))])
             return (tx, ty), True
-        except Exception:  # noqa: BLE001 - fall back to the ydotool path
+        except Exception:  # noqa: BLE001, S110 - fall back to the ydotool path
             pass
     for _ in range(2):
         move(-10000, -10000)

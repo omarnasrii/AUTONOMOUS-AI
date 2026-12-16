@@ -40,9 +40,10 @@ open these three websites and capture each one
 ```
 
 The agent reads `AGENTS.md` and `TOOLKIT.md`, then calls the `autonomous-*`
-commands and the scripts in `scripts/`. It reads your `input/` folder and
-writes the report to `output/`. The agent decides the steps and runs them. The
-toolkit itself does not interpret a prompt.
+commands, `scripts/code2img`, and `scripts/term2img`. It reads your `input/`
+folder and writes the report to `output/`. The agent decides the steps and runs
+them. The toolkit itself does not interpret a prompt, unless you ask for
+`autonomous-plan`.
 
 The rest of this page lists those same commands, for when you want to run them
 yourself.
@@ -122,9 +123,10 @@ For the full walkthrough and the report-folder convention (`rapport.md` and
 | `autonomous-tp author --plan plan.json --report DIR` | Write the report from verified evidence. |
 | `autonomous-tp replay --run DIR/run.json --report DIR` | Re-check the figure hashes of a run. |
 | `autonomous-tp lint --report DIR` | Report violations as JSON. |
+| `autonomous-plan --goal "..." --app <name>` | Light model loop: observe, read command lines, run them. |
 
-The legacy wrappers in `scripts/` call the same code. `scripts/code2img` and
-`scripts/term2img` render code and terminal output as PNG figures.
+`scripts/code2img` and `scripts/term2img` render code and terminal output as
+PNG figures. The automation guides are in `docs/automation/`.
 
 ### Plan-driven report
 
@@ -138,9 +140,11 @@ autonomous-tp author --plan plan.json --report tps/tp3
 autonomous-tp lint --report tps/tp3
 ```
 
-The run stops on a failed check, a repeated action, or no progress. The author
-writes a figure only when its evidence record passes. Read
-[tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/) and
+The run stops on a failed check, a repeated action, no progress, a stop file, or
+a destructive action that lacks approval. The author writes a figure only when
+its evidence record passes. Read
+[tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/),
+[plan](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/plan/), and
 [Evidence and lint](https://omarnasrii.github.io/AUTONOMOUS-AI/evidence/).
 
 ### Figures in the report
@@ -159,6 +163,27 @@ before the marker:
 
 {: caption="Résultats des tests" }
 ```
+
+---
+
+## Safety
+
+The tool moves the real pointer and sends keys. Three guards limit the risk:
+
+- **Stop a run.** Create `/tmp/autonomous-ia.stop` (or the path in
+  `AUTONOMOUS_IA_STOP_FILE`) or press Ctrl+C. The runner stops before the next
+  action.
+- **Confirm destructive actions.** Actions that delete, drop a table, erase, or
+  send a mail are refused. Pass `--allow-destructive` or set
+  `AUTONOMOUS_IA_ALLOW_DESTRUCTIVE=1` to allow them. `autonomous-tp validate`
+  lists them.
+- **Refuse stale clicks.** A pixel click re-reads the window rectangle and fails
+  when the window moved.
+- **Redact secrets.** Error text replaces key values and tokens with
+  `[redacted]`.
+
+Read [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/) and
+[SECURITY.md](SECURITY.md).
 
 ---
 
@@ -261,8 +286,13 @@ editor: "code"           # editor for new-report
 src/autonomous_ia/
 ├── tp.py            plan-driven pipeline: validate, run, author, replay, lint
 ├── plan.py          plan schema and validation
-├── session.py       one run: deadline, backend choice, captures, cleanup
-├── controller.py    action budget, retries, stop conditions
+├── planner.py       light model planning loop (autonomous-plan)
+├── session.py       one run: deadline, stop guard, backend, captures, cleanup
+├── controller.py    action budget, retries, stop and safety checks
+├── stop.py          stop flag, stop file, signal handlers
+├── safety.py        destructive-action check
+├── redact.py        secret redaction in error text
+├── providers.py     shared OpenAI-compatible chat client
 ├── backends/        atspi, cdp, pixel, registry
 ├── apps/            packet_tracer, mysql, terminal adapters
 ├── verifier.py      deterministic image and text checks
@@ -284,7 +314,7 @@ src/autonomous_ia/
 ├── error_detector.py OCR + Playwright error detection
 ├── cli.py           console entry points
 └── templates/       report template (package data)
-scripts/             legacy wrappers, code2img, term2img, guides
+scripts/             code2img, term2img, local TP Entreprise helpers
 tests/               unit tests
 docs/                documentation site
 .opencode/plugins/   OpenCode tools: run_tp, tp_plan_validate, tp_run_plan, tp_lint_report
@@ -303,9 +333,13 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
 pytest -v
+coverage run -m pytest && coverage report --fail-under=60
 ruff check src tests
 mkdocs build --strict
 ```
+
+The CI merge gate runs the same checks, plus gitleaks, pip-audit, and
+actionlint. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ### Build the package
 
@@ -319,8 +353,10 @@ Remove a stale `build/` folder first if a container owns it.
 ## Documentation
 
 - [Quickstart](https://omarnasrii.github.io/AUTONOMOUS-AI/quickstart/)
+- [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/)
 - [Automation guide](https://omarnasrii.github.io/AUTONOMOUS-AI/automation/decision-order/)
 - [Command reference](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/new-report/)
+- [Planner](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/plan/)
 - [API reference](https://omarnasrii.github.io/AUTONOMOUS-AI/reference/)
 
 ## License

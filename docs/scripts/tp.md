@@ -18,6 +18,7 @@ autonomous-tp lint --report tps/tp3
 | `--out DIR` | run | Figure directory. Default: `figures/` next to the plan. |
 | `--max-seconds N` | run | Deadline for the run. Default: 1800. |
 | `--dry-run` | run | Print the actions. Start nothing. |
+| `--allow-destructive` | run | Allow destructive actions. |
 
 ## Plan
 
@@ -62,6 +63,12 @@ The runner picks a backend by capability:
 The controller stops on a failed assertion, a repeated action, two actions
 without progress, the action budget, or the deadline.
 
+The runner checks the stop guard before each action. Create the stop file
+(`/tmp/autonomous-ia.stop` by default) or press Ctrl+C to stop the run. A
+coordinate click re-reads the window rectangle and fails when the window moved
+since the last observation. The runner refuses destructive actions unless you
+pass `--allow-destructive`. See [Safety](../safety.md).
+
 ## Keyboard
 
 This desktop does not offer the Wayland virtual-keyboard protocol, so `wtype`
@@ -94,7 +101,8 @@ Each run writes `run.json`:
   "title": "TP Reseau Entreprise",
   "started_at": "2026-12-03T23:23:23Z",
   "duration_s": 2.9,
-  "actions": [{"kind": "capture", "target": null, "value": "projet-ouvert"}],
+  "actions": [{"kind": "capture", "target": null, "value": "projet-ouvert",
+               "duration_ms": 120.4}],
   "retries": 0,
   "figures": [{"figure": "projet-ouvert", "verdict": "pass", "sha256": "..."}],
   "evidence": "evidence.jsonl",
@@ -104,6 +112,8 @@ Each run writes `run.json`:
   "orphans": []
 }
 ```
+
+Each action entry carries `duration_ms` for the action time, including retries.
 
 `replay` re-checks the run without a display. It confirms the schema, the action
 list, and the hash of every figure. A changed or missing figure fails the
