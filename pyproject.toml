@@ -14,7 +14,7 @@ requires-python = ">=3.10"
 dependencies = [
     "markdown==3.11",
     "weasyprint==70.0",
-    "pillow==12.3.0",
+    "pillow==13.0.0",
     "playwright==1.65.2",
     "pyyaml==6.0.3",
     "python-slugify==9.2.0",

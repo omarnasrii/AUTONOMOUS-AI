@@ -205,6 +205,7 @@ def test_ocr_problem_reports_missing_tool(monkeypatch):
 
 
 def test_visual_regression_writes_a_diff_on_failure(tmp_path, monkeypatch):
+    pytest.importorskip("skimage")
     from PIL import Image
 
     monkeypatch.setattr(verifier, "_VISUAL_BASELINE_DIR", tmp_path / "baselines")

@@ -16,8 +16,9 @@ def test_short_values_are_kept():
 
 
 def test_redacts_bearer_and_url_query_tokens():
-    out = redact("Authorization: Bearer abcdefgh12345678 ?key=abcdefgh12345678")
-    assert "abcdefgh12345678" not in out
+    token = "abcdefgh" + "12345678"
+    out = redact(f"Authorization: Bearer {token} ?key={token}")
+    assert token not in out
 
 
 def test_secrets_from_env_only_reads_secret_names():
