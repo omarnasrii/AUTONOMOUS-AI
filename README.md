@@ -64,9 +64,9 @@ flowchart LR
    failed evidence record, and writes the PDF and DOCX. When the local ENSAM
    logo file exists, it goes on the first page.
 
-The same guarded controller runs every path: a plan, the one-command pipeline,
-and the model planner loop. The stop guard and the destructive-action check
-stay in force for all of them.
+The same guarded controller runs every path: a plan, the legacy one-command
+pipeline (converted to `plan.json`), and the model planner loop. The stop
+guard and the destructive-action check stay in force for all of them.
 
 ---
 
@@ -74,136 +74,82 @@ stay in force for all of them.
 
 | When you want to... | Use | Start with |
 |---|---|---|
-| Describe the task in plain words | **Agent-driven** (recommended) | Open the repo in OpenCode, Claude Code, or Codex. |
-| Prove each step of a multi-step TP | **Plan-driven** | `autonomous-tp` |
-| Build a small report from one Markdown file | **Manual** | `autonomous-new-report` |
-| Let a model pick the actions | **Planner loop** | `autonomous-plan` |
-| Run a scripted pipeline in one call | **Legacy pipeline** | `autonomous-run-tp` |
+| Describe the task in plain words | **Agent-driven** (recommended) | Ask the agent in OpenCode, Claude Code, or Codex. The agent calls `autonomous_task`. |
+| Run one specific low-level step | **Other ways** | See [Other ways (secondary)](#other-ways-secondary). |
 
 ### Agent-driven (recommended)
 
-Open this folder in an AI coding agent such as OpenCode, Claude Code, or Codex.
-Describe the task in plain words:
+This is the intended way to use the toolkit. Open this folder in an AI coding
+agent such as OpenCode, Claude Code, or Codex. Describe the task in plain words:
 
 ```text
-write my TP report for today's lab
-open Packet Tracer and capture the switch configuration
-open these three websites and capture each one
+make my TP report for TP3. The brief is in input/consignes.md
 ```
 
-The agent reads `AGENTS.md`, `TOOLKIT.md`, and `docs/safety.md`. It reads your
-`input/` folder and writes the report to `output/`. The agent picks the
-commands and runs them.
+The OpenCode plugin exposes three tools for this:
 
-The rest of this page lists those same commands for when you run them yourself.
-
-### Plan-driven report
-
-Use a plan when each consigne needs its own figure and a proof. The plan states
-the actions and the checks that prove each capture.
-
-```bash
-autonomous-tp validate --plan plan.json                 # start nothing
-autonomous-tp run --plan plan.json --report tps/tp3     # figures, evidence, run.json
-autonomous-tp author --plan plan.json --report tps/tp3  # rapport.md from proof
-autonomous-tp replay --run tps/tp3/run.json --report tps/tp3
-autonomous-tp lint --report tps/tp3
-```
-
-A small plan:
-
-```json
-{
-  "version": 1,
-  "tp": {"title": "TP Reseau", "module": "Reseaux", "group": "INDIA"},
-  "apps": [{"name": "packet-tracer"}],
-  "consignes": [
-    {
-      "id": "1",
-      "title": "Verifier la topologie",
-      "steps": [
-        {"action": "focus", "target": {"window": "Cisco Packet Tracer"}},
-        {"action": "capture", "name": "topology",
-         "expect": [{"kind": "no_error_phrase"}]}
-      ],
-      "evidence": ["topology"]
-    }
-  ]
-}
-```
-
-Plan rules:
-
-- Every consigne has an `id`, a `title`, steps, and at least one evidence figure.
-- Every capture has a simple unique `name` and at least one `expect`.
-- `expect` kinds: `file_valid`, `min_size`, `not_blank`, `window_title`,
-  `text_present`, `no_error_phrase`.
-- Plan steps: `focus`, `click`, `type`, `key`, `wait`, `run`, `open`, `capture`.
-- A `run` step runs a shell command (subject to the safety check).
-- An `open` step needs an `app` name and optional launch options.
-- A plan can use more than one app. Each action can name its `app`.
-
-The run stops on a failed check, a repeated action, two actions without
-progress, the action budget, the deadline, a stop file, or a destructive action
-that lacks approval. Each action entry in `run.json` records its `duration_ms`.
-Read [tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/) and
-[Evidence and lint](https://omarnasrii.github.io/AUTONOMOUS-AI/evidence/).
-
-### Manual report (small)
-
-```bash
-autonomous-new-report "TP 1"      # creates tp-1-<date>.md and capture.sh
-autonomous-shot figure1           # capture into figures/
-autonomous-md2pdf tp-1-<date>.md  # build tp-1-<date>.pdf
-```
-
-The PDF has page numbers. Headings, figures, and tables are numbered
-automatically. Refer to a figure in Markdown:
-
-```markdown
-![Capture d'écran](figures/figure1.png)
-```
-
-The caption comes from the alt text. For a table caption, leave a blank line
-before the marker:
-
-```markdown
-| A | B |
+| Tool | Purpose |
 |---|---|
-| 1 | 2 |
+| `autonomous_task` | Run or resume the whole workflow for a report folder. |
+| `autonomous_doctor` | Check tools, backends, accessibility, cheatsheet, input, lock, overlay. |
+| `autonomous_status` | Show the saved task state and next action. |
 
-{: caption="Résultats des tests" }
-```
+The agent reads `AGENTS.md`, `TOOLKIT.md`, `docs/safety.md`, and
+`docs/scripts/task.md`. It calls `autonomous_task` with a report folder such as
+`tps/tp3`. **You do not name commands.** The agent reads your `input/` folder
+and writes the report to `output/`.
 
-### Planner loop (optional)
+The conductor walks the stages and returns JSON:
 
-Give a goal. The model reads the screen and replies with one command per line.
-The loop runs each line through the same controller.
+1. Check the plan. If none exists (`needs_plan`), the agent reads `input/`,
+   writes `plan.json`, and calls `autonomous_task` again.
+2. Stop with `needs_approval` for a destructive action. The agent asks you once
+   and retries with approval.
+3. Open the app if it is closed and close it at the end only if the conductor
+   started it.
+4. Run the actions, capture figures, and verify every figure.
+5. Author `rapport.md` from verified evidence, lint it, build the PDF and DOCX
+   into `output/`, and replay the hashes.
+6. On `lint_failed`, the agent fixes `rapport.md` and calls again. The run
+   resumes at lint without overwriting the fix. On `app_error`, the agent calls
+   `autonomous_doctor` and fixes the setup.
 
-```bash
-export PLANNER_API_URL=https://provider.example/v1
-export PLANNER_API_KEY=...
-export PLANNER_MODEL=...
-autonomous-plan --goal "open the topology and capture it" --app packet-tracer
-```
+The same workflow is available from the shell as
+`autonomous task --report tps/tp3`. Read
+[task](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/task/).
 
-The command language is `focus`, `click X Y` or `click "element"`, `type`,
-`key`, `wait`, `capture`, and `done`. An unknown line never runs. Read
-[planner](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/plan/).
+### Live status overlay
 
-### Legacy one-command pipeline
+While a run works, a small click-through overlay shows a plain-language
+description of the current step at the top edge of the screen:
 
-`autonomous-run-tp` takes a JSON list of steps and returns JSON with the output
-paths. It is useful for simple scripted TPs.
+- **Top edge only**: a soft animated gradient glow with at most three calm
+  colors and gentle moving sheens.
+- **Floating text**: white text with a dark outline near the top edge, for
+  example `Taking a screenshot of the topology · 2 of 5`. It has no background
+  pill.
+- **Capture safe**: the overlay hides automatically before every screenshot,
+  so report figures stay clean.
+- **Optional**: it needs PySide6 and `layer-shell-qt` (present on KDE Plasma).
+  Set `AUTONOMOUS_IA_OVERLAY=0` to turn it off.
 
-```bash
-autonomous-run-tp \
-  --title "TP 1" --desc "Configure OSPF" \
-  --steps '[{"app": "konsole", "action": "open", "cd": "/tmp"}, {"app": "konsole", "action": "capture", "name": "terminal"}]' \
-  --validate
-```
+### Other ways (secondary)
 
-For new work with proof per step, prefer `autonomous-tp` or `autonomous-plan`.
+The agent uses these building blocks internally. Call them directly only when
+you need one specific step:
+
+| Way | Command | Details |
+|---|---|---|
+| Plan-driven | `autonomous-tp validate/run/author/lint/replay` | [tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/) |
+| Model planner loop | `autonomous-plan --goal "..." --app <name>` | [planner](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/plan/) |
+| Manual report | `autonomous-new-report`, `autonomous-shot`, `autonomous-md2pdf`, `autonomous-build-report` | [Quickstart](https://omarnasrii.github.io/AUTONOMOUS-AI/quickstart/) |
+| Legacy one-command | `autonomous-run-tp --title ... --steps '[...]'` | [run-tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/run-tp/) |
+
+The plan rules stay short: every capture needs a unique simple `name` and at
+least one `expect` check, and every consigne needs at least one evidence figure.
+Read [task](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/task/),
+[tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/), and
+[Evidence and lint](https://omarnasrii.github.io/AUTONOMOUS-AI/evidence/).
 
 ---
 
@@ -212,8 +158,8 @@ For new work with proof per step, prefer `autonomous-tp` or `autonomous-plan`.
 - **Put the brief in `input/`.** Keep consignes and references there. The agent
   reads the folder. Never edit `tps/` by hand.
 - **One consigne, one objective.** Use a unique capture name per proof.
-- **Validate before you run.** `autonomous-tp validate --plan plan.json` starts
-  nothing. It lists destructive steps.
+- **Validate before you run.** The conductor checks the plan before any app
+  starts and lists destructive steps.
 - **Prefer a real API over pixels.** The order is D-Bus/CLI, AT-SPI, CDP, then
   ydotool. A bottom-of-screen app may need a focus call first.
 - **Turn on validation for risky screens.** Use `--validate` for error-prone
