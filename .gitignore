@@ -39,3 +39,11 @@ scripts/run_tp_entreprise.sh
 
 # Node tooling
 node_modules/
+package.json
+package-lock.json
+skills-lock.json
+
+# Local agent skills (installed per machine)
+.agents/
+.claude/
+.opencode/skills/

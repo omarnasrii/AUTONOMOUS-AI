@@ -338,7 +338,8 @@ Use this path when the TP needs several figures and a proof for each one. The
 plan states the consignes, the actions, and the checks that prove each capture.
 
 ```bash
-autonomous-tp validate --plan plan.json                # reject a bad plan, start nothing
+autonomous-tp template --app packet-tracer --report tps/tp3  # starter plan from the cheatsheet
+autonomous-tp validate --plan plan.json                # reject a bad plan, list hints, start nothing
 autonomous-tp run --plan plan.json --report tps/tp3    # figures, evidence, run.json
 autonomous-tp author --plan plan.json --report tps/tp3 # rapport.md from passing evidence
 autonomous-tp replay --run tps/tp3/run.json            # re-check the figure hashes
@@ -421,7 +422,8 @@ The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 - `autonomous-plan` runs a light model loop. Set `PLANNER_API_URL`,
   `PLANNER_API_KEY`, and `PLANNER_MODEL`. See `docs/scripts/plan.md`.
 - `autonomous task --report DIR` runs the whole workflow: check plan, open app,
-  capture, author, lint, build, replay. `autonomous doctor` checks the setup.
+  capture, author, lint, build, replay. `autonomous doctor --plan PATH` checks
+  the setup and the exact facts a plan needs.
 - One run holds a desktop lock. A second run stops with a clear message.
 - The optional overlay shows a top-edge gradient glow (3 colors at most) and
   floating outlined status text while a run works. Captures hide it. Set
@@ -434,8 +436,8 @@ The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 |---|---|
 | `TOOLKIT.md` | This reference file. |
 | `autonomous-run-tp` | Whole pipeline in one step: source, launch, validated capture, PDF/DOCX. |
-| `autonomous` | Unified CLI: `autonomous task`, `autonomous doctor`, `autonomous status`, `autonomous tools`, and the other tools. |
-| `autonomous-tp` | Plan runner: validate, run, author, replay, lint. Writes evidence and a manifest. |
+| `autonomous` | Unified CLI: `autonomous task`, `autonomous doctor`, `autonomous status`, `autonomous overlay`, `autonomous tools`, and the other tools. |
+| `autonomous-tp` | Plan runner: template, validate, run, author, replay, lint. Writes evidence and a manifest. |
 | `autonomous-plan` | Light model planning loop: observe, command lines, controller. |
 | `autonomous-md2pdf` | Markdown to PDF converter (A4, page numbers). |
 | `autonomous-build-report` | Rebuild a report folder from source. Enforces the storage rules. |

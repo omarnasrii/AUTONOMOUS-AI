@@ -106,6 +106,8 @@ def main(argv=None) -> int:
                 total = doc.get("total")
                 if isinstance(step, int) and isinstance(total, int) and total > 0:
                     self._step_text = f"{step} of {total}"
+                elif isinstance(step, int) and step > 0:
+                    self._step_text = f"step {step}"
                 else:
                     self._step_text = ""
                 self._emit()

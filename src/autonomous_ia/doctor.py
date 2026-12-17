@@ -1,15 +1,18 @@
 """Preflight checks before an automation run."""
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from . import status
 from .cheatsheet import cheatsheet_path, load_cheatsheet
+from .lifecycle import missing_facts, window_problem
 
 
 def _has(name: str) -> bool:
@@ -31,7 +34,7 @@ def _service_active(unit: str) -> bool:
         return False
 
 
-def doctor() -> dict:
+def doctor(plan_path: str | None = None) -> dict:
     checks = []
 
     def add(name, ok, detail, *, required=True, fix=""):
@@ -107,10 +110,17 @@ def doctor() -> dict:
 
     path = cheatsheet_path()
     apps = load_cheatsheet()
-    summaries = []
+    windows: list[dict] = []
+    try:
+        from .backends import atspi
+        windows = atspi.list_windows()
+    except Exception:  # noqa: BLE001 - no accessibility bus means no visible windows
+        windows = []
+    summaries: list[dict] = []
     for name, config in sorted(apps.items()):
         if not isinstance(config, dict):
             continue
+        merged = {**config, "app_name": config.get("app_name") or name, "name": name}
         summary = {
             "name": name,
             "window_match": config.get("window_match"),
@@ -119,9 +129,15 @@ def doctor() -> dict:
         }
         try:
             from .lifecycle import app_is_open
-            summary["open"] = app_is_open({**config, "app_name": config.get("app_name") or name})
+            summary["open"] = app_is_open(merged)
         except Exception:  # noqa: BLE001 - a probe failure is reported as unknown
             summary["open"] = None
+        missing = missing_facts(merged)
+        if summary["open"] and windows:
+            problem = window_problem(merged, windows)
+            if problem:
+                missing.append(problem)
+        summary["missing"] = missing
         summaries.append(summary)
     add("cheatsheet", path.is_file(),
         f"{path} ({len(summaries)} app(s))" if path.is_file() else f"not found: {path}",
@@ -129,6 +145,14 @@ def doctor() -> dict:
         fix="Create ~/.config/autonomous-ia/cheatsheet.yaml.")
     if summaries:
         add("apps", True, json.dumps(summaries, ensure_ascii=False), required=False)
+        missing_lines = [
+            f"{item['name']}: {fact}"
+            for item in summaries for fact in item.get("missing", [])
+        ]
+        add("app_facts", not missing_lines,
+            "ok" if not missing_lines else "; ".join(missing_lines),
+            required=False,
+            fix="Add the missing facts to ~/.config/autonomous-ia/cheatsheet.yaml.")
 
     input_files = []
     input_dir = Path("input")
@@ -163,6 +187,46 @@ def doctor() -> dict:
             detail = "lock file present"
     add("desktop_lock", not busy, detail, fix=f"Stop the other run or remove {lpath}.")
 
+    plan_hints_list: list[str] = []
+    plan_path_str = None
+    if plan_path:
+        from .plan import load_plan, plan_hints
+        from .tp import all_app_configs
+
+        plan_file = Path(plan_path)
+        plan_path_str = str(plan_file)
+        try:
+            plan = load_plan(plan_file)
+            configs = all_app_configs(plan)
+        except (OSError, ValueError, TypeError) as exc:
+            add("plan", False, str(exc), required=True,
+                fix="Fix plan.json, or run: autonomous validate --plan <plan>")
+        else:
+            plan_hints_list = plan_hints(plan)
+            plan_problems = []
+            for name, config in configs.items():
+                for fact in missing_facts(config):
+                    plan_problems.append(f"{name}: {fact}")
+                try:
+                    from .lifecycle import app_is_open
+                    opened = app_is_open(config)
+                except Exception:  # noqa: BLE001 - a probe failure is not an open app
+                    opened = False
+                if opened and windows:
+                    problem = window_problem(config, windows)
+                    if problem:
+                        plan_problems.append(f"{name}: {problem}")
+            add("plan", True, f"{plan_file} ({len(plan.consignes)} consigne(s))",
+                required=True)
+            add("plan_facts", not plan_problems,
+                "all plan app facts are present" if not plan_problems else "; ".join(plan_problems),
+                required=True,
+                fix="Complete the named app facts in ~/.config/autonomous-ia/cheatsheet.yaml.")
+            add("plan_hints", not plan_hints_list,
+                "ok" if not plan_hints_list else "; ".join(plan_hints_list),
+                required=False,
+                fix="Strengthen plan.json before the run.")
+
     problems = [c for c in checks if c["required"] and not c["ok"]]
     return {
         "ok": not problems,
@@ -170,6 +234,8 @@ def doctor() -> dict:
         "checks": checks,
         "input_files": input_files,
         "apps": summaries,
+        "plan": plan_path_str,
+        "plan_hints": plan_hints_list,
     }
 
 
@@ -177,7 +243,11 @@ _MAX_INPUT_FILES = 50
 
 
 def main(argv=None):
-    print(json.dumps(doctor(), ensure_ascii=False, indent=2))
+    parser = argparse.ArgumentParser(prog="autonomous doctor")
+    parser.add_argument("--plan", default=None,
+                        help="check the app facts that a plan needs")
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    print(json.dumps(doctor(args.plan), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

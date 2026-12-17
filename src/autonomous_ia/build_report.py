@@ -42,7 +42,8 @@ def dedupe(figures, rapport_md=None):
     if rapport_md and rapport_md.is_file():
         content = rapport_md.read_text(encoding="utf-8")
 
-    seen, removed = {}, []
+    seen: dict[str, str] = {}
+    removed: list[tuple[str, str]] = []
     changed = False
     for path in sorted(figures.iterdir()):
         if not path.is_file():
@@ -57,6 +58,7 @@ def dedupe(figures, rapport_md=None):
                     content = content.replace(old_ref, new_ref)
                     changed = True
             path.unlink()
+            path.with_suffix(".evidence.json").unlink(missing_ok=True)
             removed.append((path.name, kept))
         else:
             seen[digest] = path.name
@@ -82,6 +84,19 @@ def recompress(figures):
     return pngs
 
 
+def _referenced_figures(rapport_md: Path) -> list[str]:
+    """Return the unique figure names that the report source links to."""
+    if not rapport_md.is_file():
+        return []
+    names = []
+    text = rapport_md.read_text(encoding="utf-8")
+    for match in re.finditer(r"(?:\./)?figures/([A-Za-z0-9._-]+)\.png", text):
+        name = match.group(1)
+        if name not in names:
+            names.append(name)
+    return names
+
+
 def _evidence_problems(directory: Path, figures: Path) -> list[str]:
     """Gate the evidence records. Use evidence.jsonl, else the per-figure sidecars."""
     from .evidence import gate_all, read_evidence
@@ -93,7 +108,22 @@ def _evidence_problems(directory: Path, figures: Path) -> list[str]:
     elif figures.is_dir():
         for sidecar in sorted(figures.glob("*.evidence.json")):
             records.extend(read_evidence(sidecar))
-    return gate_all(records)
+    problems = gate_all(records)
+    from .verifier import sha256
+
+    for name in _referenced_figures(directory / "rapport.md"):
+        matches = [record for record in records if record.figure == name]
+        if not matches:
+            problems.append(f"{name}: no evidence record for this figure")
+            continue
+        image = figures / f"{name}.png"
+        if not image.is_file():
+            problems.append(f"{name}: figure file is missing")
+            continue
+        digest = sha256(image)
+        if not any(record.sha256 == digest for record in matches):
+            problems.append(f"{name}: figure hash does not match the evidence record")
+    return problems
 
 
 def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=None, name=None):
@@ -106,6 +136,7 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
     pngs = []
     if not dry_run:
         status.ensure_overlay()
+        status.finish_on_exit("The build stopped before it finished")
         status.update("working", "Building the PDF and Word files")
 
     # Lint the report source. Warn by default, block only in strict mode.
@@ -169,6 +200,12 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
             say(f"  removed {dupe_name} (duplicate of {kept})")
         say("  none" if not removed else f"  {len(removed)} removed")
 
+    if not dry_run:
+        # Evidence gate: a rejected, synthetic, or unproven figure must never reach the report.
+        problems = _evidence_problems(directory, figures)
+        if problems:
+            sys.exit("build-report: evidence rejected:\n  " + "\n  ".join(problems))
+
     say("[3/4] recompress")
     if dry_run:
         say(f"  would recompress {len(list(figures.glob('*.png')))} PNG(s)")
@@ -182,11 +219,6 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         say(f"  would run pandoc -> {docx_name}")
         say(f"  would run md2pdf -> {pdf_name}")
         return
-
-    # Evidence gate: a rejected or synthetic figure must never reach the report.
-    problems = _evidence_problems(directory, figures)
-    if problems:
-        sys.exit("build-report: evidence rejected:\n  " + "\n  ".join(problems))
 
     # Build in source directory first
     docx_src = directory / "rapport.docx"

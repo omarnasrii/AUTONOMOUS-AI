@@ -34,6 +34,7 @@ def config_from_env(prefix: str = "VISION") -> Config | None:
 def chat(config: Config, prompt: str, image: bytes | None = None,
          timeout: float = 60) -> str:
     """Send one prompt to the chat endpoint and return the answer text."""
+    messages: list[dict] = []
     if image is None:
         messages = [{"role": "user", "content": prompt}]
     else:

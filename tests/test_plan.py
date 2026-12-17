@@ -74,6 +74,26 @@ def test_unknown_assertion_fails(tmp_path):
         plan.load_plan(path)
 
 
+def test_plan_accepts_roi_ocr_and_visual_regression():
+    data = _valid_plan()
+    data["consignes"][0]["steps"][2]["expect"] = [
+        {"kind": "visual_regression", "value": {"baseline": "b", "threshold": 0.9}},
+        {"kind": "roi_ocr", "value": {"roi": [0, 0, 10, 10], "expected": "OK"}},
+    ]
+    parsed = plan.parse_plan(data)
+    kinds = [item.kind for item in parsed.consignes[0].steps[2].expect]
+    assert kinds == ["visual_regression", "roi_ocr"]
+
+
+def test_plan_roi_ocr_needs_a_roi():
+    data = _valid_plan()
+    data["consignes"][0]["steps"][2]["expect"] = [
+        {"kind": "roi_ocr", "value": {"expected": "OK"}}
+    ]
+    with pytest.raises(ValueError, match="needs value.roi"):
+        plan.parse_plan(data)
+
+
 def test_wrong_version_fails(tmp_path):
     data = _valid_plan()
     data["version"] = 2
@@ -116,4 +136,51 @@ def test_missing_title_fails():
         plan.validate_plan(
             plan.TpPlan(title="", consignes=[plan.Consigne(id="1", title="t")])
         )
+
+
+def test_focus_needs_a_window(tmp_path):
+    data = _valid_plan()
+    data["consignes"][0]["steps"][0] = {"action": "focus"}
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="focus needs target.window"):
+        plan.load_plan(path)
+
+
+def test_click_needs_a_selector_or_point(tmp_path):
+    data = _valid_plan()
+    data["consignes"][0]["steps"].insert(1, {"action": "click", "target": {}})
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="click needs target.selector"):
+        plan.load_plan(path)
+
+
+def test_type_needs_a_value(tmp_path):
+    data = _valid_plan()
+    data["consignes"][0]["steps"].insert(1, {"action": "type"})
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="type needs a value"):
+        plan.load_plan(path)
+
+
+def test_plan_hints_flag_weak_checks():
+    weak = _valid_plan()
+    weak["consignes"][0]["steps"][2]["expect"] = [{"kind": "not_blank"}]
+    parsed = plan.parse_plan(weak)
+    hints = plan.plan_hints(parsed)
+    assert any("structural checks" in hint for hint in hints)
+    assert any("no_error_phrase" in hint for hint in hints)
+    assert any("apps" in hint for hint in hints)
+
+
+def test_plan_hints_accept_a_strong_plan():
+    strong = _valid_plan()
+    strong["apps"] = [{"name": "packet-tracer"}]
+    strong["consignes"][0]["steps"][2]["expect"] = [
+        {"kind": "text_present", "value": "VLAN0010"},
+        {"kind": "no_error_phrase"},
+    ]
+    assert plan.plan_hints(plan.parse_plan(strong)) == []
 

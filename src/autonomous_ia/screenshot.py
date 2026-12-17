@@ -12,13 +12,17 @@ Validation (--validate):
 """
 import argparse
 import asyncio
+import contextlib
 import hashlib
+import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 from . import status, verifier, vision
 from .config import Config
@@ -26,7 +30,9 @@ from .errors import CaptureError
 from .process import run
 
 try:
-    import dogtail.tree
+    # dogtail prints a startup notice when ponytail is missing. Keep stdout clean.
+    with contextlib.redirect_stdout(io.StringIO()):
+        import dogtail.tree
     DOGTAIL = True
 except ImportError:
     DOGTAIL = False
@@ -40,7 +46,7 @@ except ImportError:
 try:
     from PIL import Image
 except ImportError:
-    Image = None
+    Image = None  # type: ignore[assignment]
 
 
 def _extent_tuple(ext):
@@ -213,6 +219,21 @@ def check_screenshot_ocr(screenshot_path: str, tesseract_cmd: str = "tesseract")
     return errors
 
 
+def _recompress(path: Path) -> None:
+    """Strip and compress once so a later build keeps the same bytes."""
+    magick = shutil.which("magick") or shutil.which("mogrify")
+    if not magick:
+        return
+    cmd = [magick]
+    if magick.endswith("magick"):
+        cmd.append("mogrify")
+    cmd += ["-strip", "-define", "png:compression-level=9", str(path)]
+    try:
+        subprocess.run(cmd, capture_output=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def write_evidence(
     out: Path,
     app_name: str | None,
@@ -228,6 +249,7 @@ def write_evidence(
     from .evidence import write_evidence as write_records
     from .verifier import sha256
 
+    _recompress(out)
     record = EvidenceRecord(
         figure=out.stem,
         source="live",
@@ -343,18 +365,19 @@ def shot(
 
     strict mode raises when validation fails. Use strict=False only outside reports.
     """
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
     name = name or f"fig-{time.strftime('%Y%m%d-%H%M%S')}"
     # Validate name: no path traversal, no directory separators
     if name != Path(name).name:
         raise CaptureError(
             f"Invalid name: {name!r}. Use a simple filename without path separators."
         )
-    out = out_dir / f"{name}.png"
+    out = out_path / f"{name}.png"
     if out.exists() and not force:
         raise CaptureError(f"File exists: {out}. Use --force to overwrite.")
     status.ensure_overlay()
+    status.finish_on_exit("The screenshot stopped before it finished")
 
     # For CDP validation, we need a fixer instance
     fixer = None
@@ -388,9 +411,9 @@ def shot(
         print(f"  Validating screenshot (attempt {attempt+1}/{max_retries})...")
 
         # Build assertions list
-        assertions = [{"kind": "no_error_phrase"}]
+        assertions: list[dict[str, Any]] = [{"kind": "no_error_phrase"}]
         if baseline:
-            regression = {"baseline": baseline}
+            regression: dict[str, Any] = {"baseline": baseline}
             if mask_regions:
                 regression["mask_regions"] = [list(region) for region in mask_regions]
             assertions.append({"kind": "visual_regression", "value": regression})

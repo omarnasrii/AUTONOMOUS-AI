@@ -7,7 +7,7 @@ canvas comes from a screenshot.
 from __future__ import annotations
 
 import time
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from .base import (
     Action,
@@ -36,6 +36,36 @@ def _children(accessible, depth: int):
     for index in range(accessible.childCount):
         child = accessible[index]
         yield child, depth
+
+
+def list_windows(min_width: int = 100) -> list[dict]:
+    """Return open top-level windows as {app, title}."""
+    if pyatspi is None:
+        return []
+    try:
+        desktop = pyatspi.Registry.getDesktop(0)
+    except Exception:  # noqa: BLE001 - no accessibility bus
+        return []
+    windows = []
+    for app in desktop:
+        app_label = app.name or ""
+        for child in app:
+            try:
+                role = child.getRoleName()
+            except Exception:  # noqa: BLE001, S112 - a broken node is skipped
+                continue
+            if role not in ROLES:
+                continue
+            try:
+                _, _, width, height = child.queryComponent().getExtents(
+                    pyatspi.DESKTOP_COORDS
+                )
+            except Exception:  # noqa: BLE001, S112 - a broken node is skipped
+                continue
+            if width < min_width or height < min_width:
+                continue
+            windows.append({"app": app_label, "title": child.name or ""})
+    return windows
 
 
 def find_window(app_name: str, min_width: int = 100):
@@ -238,8 +268,8 @@ class AtspiBackend:
 
     def __init__(self, app_name: str):
         self.app_name = app_name
-        self.window = None
-        self.rect = None
+        self.window: Any = None
+        self.rect: tuple[int, int, int, int] | None = None
 
     def probe(self) -> ProbeResult:
         if pyatspi is None:

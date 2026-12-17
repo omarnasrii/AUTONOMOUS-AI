@@ -10,7 +10,7 @@ the state and runs only the missing stages.
 
 | Stage | Meaning | What the agent does |
 |---|---|---|
-| `needs_plan` | No `plan.json` exists in the report folder. | Write `plan.json` with the consignes, actions, and assertions. Call `autonomous_task` again. |
+| `needs_plan` | No `plan.json` exists in the report folder. | Write `plan.json` with the consignes, actions, and assertions, or start from a template (`autonomous-tp template --app <app> --report <dir>`). Call `autonomous_task` again. |
 | `plan_invalid` | The plan does not load or has an invalid step. | Fix the plan, then call again. |
 | `needs_approval` | The plan has an action that deletes, erases, or sends a message. | Ask the user once. Call again with `allowDestructive` or `--allow-destructive`. |
 | `app_error` | The app did not open or lacks launch config. | Call `autonomous_doctor`, fix the cheatsheet or open the app, then retry. |
@@ -51,6 +51,7 @@ conductor then runs lint, build, and replay.
 
 ```bash
 autonomous doctor
+autonomous doctor --plan tps/tp3/plan.json
 ```
 
 Returns JSON checks with `ok`, `detail`, `required`, and `fix` fields. It checks
@@ -58,6 +59,11 @@ the Wayland session, `ydotool`, the user service, AT-SPI, `pandoc`,
 `ImageMagick`, WeasyPrint, OCR, overlay availability, the local logo, the
 cheatsheet, configured apps, `input/` files, the stop file, and the desktop
 lock.
+
+Each app entry in `apps` lists the exact missing facts. With `--plan`, doctor
+also checks the facts that the plan needs: the app config, launch config, and
+the live window title. A window title mismatch lists the open windows. Doctor
+also returns `plan_hints` from the plan check.
 
 ## `autonomous status`
 
@@ -83,5 +89,10 @@ CLI commands.
   works. It uses at most three colors and has no background pill. Captures hide
   the overlay before the screenshot and show it again after. Set
   `AUTONOMOUS_IA_OVERLAY=0` to disable it.
+- For custom automation scripts outside the conductor or plan runner, update
+  the overlay per step with `autonomous overlay --phrase "..." --step N --total M`
+  and finish with `autonomous overlay --done`. The capture and input helpers
+  also show a fallback phrase and hide the overlay during every screenshot.
+  Do not update it for plain code edits or tests.
 - State files live in `/tmp/autonomous-ia/` (override with
   `AUTONOMOUS_IA_STATE_DIR`).

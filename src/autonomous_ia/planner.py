@@ -146,6 +146,7 @@ def run_goal(goal: str, session: Session, ask, out_dir: str = "figures",
                             allow_destructive=allow_destructive)
     last_error = None
     status.ensure_overlay()
+    status.finish_on_exit("The task stopped before it finished")
     status.update("thinking", "Thinking about what to do next")
 
     for turn in range(1, max_turns + 1):
@@ -176,7 +177,8 @@ def run_goal(goal: str, session: Session, ask, out_dir: str = "figures",
                 if kind == "done":
                     summary = done_summary
                     break
-                actions.append(action)
+                if action is not None:
+                    actions.append(action)
         except ValueError as exc:
             last_error = str(exc)
             continue

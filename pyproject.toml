@@ -24,6 +24,7 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
     "ruff==0.17.6",
+    "mypy==2.5.0",
     "coverage==7.18.0",
     "mkdocs==1.6.1",
     "mkdocs-material==9.8.2",
@@ -31,16 +32,6 @@ dev = [
     "zensical==0.1.4",
 ]
 auto = ["dogtail>=2.0"]
-# Note: OCR engines (paddleocr, easyocr, python-doctr, onnxtr) lack binary wheels on Python 3.15+.
-# Install with Python 3.11-3.14 + build tools (gcc, python3-devel) for full ensemble.
-# On 3.15+, Tesseract fallback works automatically.
-ocr = [
-    "paddleocr>=2.7",
-    "easyocr>=1.7",
-    "python-doctr>=0.11",
-    "onnxtr[cpu-headless]>=0.3",
-    "opencv-python-headless>=4.8",
-]
 capture = [
     "scikit-image>=0.22",
 ]
@@ -48,11 +39,6 @@ input = [
     "docling>=2.0",
 ]
 full = [
-    "paddleocr>=2.7",
-    "easyocr>=1.7",
-    "python-doctr>=0.11",
-    "onnxtr[cpu-headless]>=0.3",
-    "opencv-python-headless>=4.8",
     "scikit-image>=0.22",
     "docling>=2.0",
     "dogtail>=2.0",
@@ -80,6 +66,12 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/autonomous_ia"]
+ignore_missing_imports = true
+check_untyped_defs = true
 
 [tool.coverage.run]
 source = ["autonomous_ia"]

@@ -8,6 +8,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from slugify import slugify
 
@@ -15,10 +16,11 @@ from . import build_report, report_lint, status, tp
 from .cheatsheet import load_cheatsheet
 from .errors import ToolError
 from .lifecycle import close as close_app
-from .lifecycle import ensure_open
+from .lifecycle import ensure_open, preflight_window_titles
 from .lock import DesktopBusy, desktop_lock
 from .manifest import verify_manifest
-from .plan import load_plan
+from .plan import load_plan, plan_hints
+from .plan_templates import template_names
 from .safety import is_destructive
 
 
@@ -153,6 +155,7 @@ def task(report_dir, plan_path=None, goal=None, allow_destructive=None,
     if allow_destructive is None:
         allow_destructive = os.environ.get("AUTONOMOUS_IA_ALLOW_DESTRUCTIVE") == "1"
     status.ensure_overlay()
+    status.finish_on_exit("The task stopped before it finished")
     try:
         with desktop_lock(f"task {report.name}"):
             return _task_locked(report, plan_file, goal, allow_destructive,
@@ -164,8 +167,10 @@ def task(report_dir, plan_path=None, goal=None, allow_destructive=None,
 
 def _task_locked(report: Path, plan_file: Path, goal: str, allow_destructive: bool,
                  output_dir, previous: dict, log) -> dict:
-    base = {"goal": goal, "report_dir": str(report), "plan": str(plan_file),
-            "plan_sha256": _sha(plan_file)}
+    base: dict[str, Any] = {
+        "goal": goal, "report_dir": str(report), "plan": str(plan_file),
+        "plan_sha256": _sha(plan_file),
+    }
     if not plan_file.is_file():
         if (report / "rapport.md").is_file():
             task_data = {**base, "stages": {}}
@@ -173,7 +178,8 @@ def _task_locked(report: Path, plan_file: Path, goal: str, allow_destructive: bo
         _say(report, "waiting", "I need a plan before I can start", log)
         return _failed(
             report, "needs_plan", "Write plan.json for this report.",
-            log, extra={"input_files": _input_files(), "apps": _available_apps()},
+            log, extra={"input_files": _input_files(), "apps": _available_apps(),
+                        "templates": template_names()},
             state="waiting", phrase="I need a plan before I can start",
         )
 
@@ -184,6 +190,7 @@ def _task_locked(report: Path, plan_file: Path, goal: str, allow_destructive: bo
                        state="waiting", phrase="The plan has a problem")
 
     base["plan_sha256"] = _sha(plan_file)
+    base["hints"] = plan_hints(plan)
     try:
         actions = tp.plan_actions(plan)
         configs = tp.all_app_configs(plan)
@@ -231,6 +238,11 @@ def _task_locked(report: Path, plan_file: Path, goal: str, allow_destructive: bo
             except ToolError as exc:
                 return _failed(report, "app_error", str(exc), log, extra=base,
                                state="error", phrase=f"Could not open {app_label}")
+        window_issue = preflight_window_titles(configs)
+        if window_issue:
+            return _failed(report, "app_error", window_issue, log, extra=base,
+                           state="error",
+                           phrase=f"Could not find the window for {app_label}")
 
         _say(report, "working", "Running the plan and taking the screenshots", log)
         result = tp.run_plan(

@@ -58,7 +58,9 @@ running instance really answers on that port.
 |---|---|---|
 | `autonomous-shot` | `--dir` | the `figures_dir` setting |
 | `autonomous-md2pdf` | second argument | input path with `.pdf` |
+| `autonomous-tp template` | `--app`, `--report`, `--title`, `--force` | title: `TP <app>` |
 | `autonomous-tp run` | `--allow-destructive` | off |
+| `autonomous doctor` | `--plan` | off |
 | `autonomous-plan` | `--goal`, `--app`, `--out`, `--max-turns`, `--allow-destructive` | see [plan](scripts/plan.md) |
 
 ## Environment variables

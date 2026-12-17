@@ -88,7 +88,7 @@ def build_html(src):
         text = f.read()
 
     # Parse YAML front matter with yaml.safe_load (handles quotes, colons correctly)
-    meta = {}
+    meta: dict = {}
     body_text = text
     if text.startswith('---'):
         parts = text.split('---', 2)

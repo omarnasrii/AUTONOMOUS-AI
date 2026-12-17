@@ -172,10 +172,13 @@ class Controller:
 
             if action.kind in CHANGES_STATE and previous is not None and observation is not None:
                 if observation.state_hash == previous.state_hash:
-                    no_progress += 1
-                    if no_progress >= 2:
-                        result.reason = "no progress after two actions"
-                        return result
+                    if observation.meta.get("state_limited"):
+                        no_progress = 0
+                    else:
+                        no_progress += 1
+                        if no_progress >= 2:
+                            result.reason = "no progress after two actions"
+                            return result
                 else:
                     no_progress = 0
             previous = observation or previous

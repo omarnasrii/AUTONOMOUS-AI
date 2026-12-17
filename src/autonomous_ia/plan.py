@@ -17,6 +17,16 @@ ASSERTION_KINDS = (
     "window_title",
     "text_present",
     "no_error_phrase",
+    "visual_regression",
+    "roi_ocr",
+)
+STRUCTURAL_KINDS = ("file_valid", "min_size", "not_blank")
+CONTENT_KINDS = (
+    "window_title",
+    "text_present",
+    "no_error_phrase",
+    "visual_regression",
+    "roi_ocr",
 )
 CAPTURE_NAME_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
 
@@ -24,7 +34,7 @@ CAPTURE_NAME_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01
 @dataclass
 class Assertion:
     kind: str
-    value: str | None = None
+    value: str | dict | None = None
 
     @classmethod
     def from_dict(cls, data: dict) -> Assertion:
@@ -148,6 +158,16 @@ def validate_plan(plan: TpPlan) -> None:
                 raise ValueError(f"{where}: run needs a cmd")
             if step.action == "open" and not (step.app or "").strip():
                 raise ValueError(f"{where}: open needs an app")
+            if step.action == "focus" and not str((step.target or {}).get("window") or "").strip():
+                raise ValueError(f"{where}: focus needs target.window")
+            if step.action == "click":
+                target = step.target or {}
+                has_selector = bool(str(target.get("selector") or "").strip())
+                has_point = target.get("x") is not None and target.get("y") is not None
+                if not (has_selector or has_point):
+                    raise ValueError(f"{where}: click needs target.selector or target.x and target.y")
+            if step.action in ("type", "key") and not (step.value or "").strip():
+                raise ValueError(f"{where}: {step.action} needs a value")
             if step.action != "capture":
                 continue
             name = step.name or ""
@@ -170,6 +190,16 @@ def validate_plan(plan: TpPlan) -> None:
                     raise ValueError(
                         f"{where}: assertion {assertion.kind!r} needs a value"
                     )
+                if assertion.kind == "roi_ocr":
+                    roi = assertion.value.get("roi") if isinstance(assertion.value, dict) else None
+                    if not (
+                        isinstance(roi, list)
+                        and len(roi) == 4
+                        and all(isinstance(item, (int, float)) for item in roi)
+                    ):
+                        raise ValueError(
+                            f"{where}: assertion 'roi_ocr' needs value.roi with four numbers"
+                        )
 
         for figure in consigne.evidence:
             if figure not in capture_names:
@@ -178,9 +208,33 @@ def validate_plan(plan: TpPlan) -> None:
                 )
 
 
-def load_plan(path: str | Path) -> TpPlan:
-    """Read, parse, and validate a plan.json. Raise ValueError on a bad plan."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+def plan_hints(plan: TpPlan) -> list[str]:
+    """Return non-fatal suggestions that make a plan stronger to run."""
+    hints: list[str] = []
+    if not plan.apps:
+        hints.append("plan: add an 'apps' entry for each app the plan drives")
+    for consigne in plan.consignes:
+        where = f"consigne {consigne.id or '?'}"
+        has_error_check = False
+        for step in consigne.steps:
+            if step.action != "capture":
+                continue
+            name = step.name or "?"
+            kinds = {assertion.kind for assertion in step.expect}
+            if not (kinds & set(CONTENT_KINDS)):
+                hints.append(
+                    f"{where}: capture {name!r} has only structural checks; "
+                    "add text_present, window_title, or no_error_phrase"
+                )
+            if "no_error_phrase" in kinds:
+                has_error_check = True
+        if not has_error_check:
+            hints.append(f"{where}: add no_error_phrase to at least one capture")
+    return hints
+
+
+def parse_plan(data: dict) -> TpPlan:
+    """Build and validate a TpPlan from a JSON object."""
     if not isinstance(data, dict):
         raise TypeError("plan: the root must be an object")
     tp = data.get("tp") or {}
@@ -197,6 +251,11 @@ def load_plan(path: str | Path) -> TpPlan:
     )
     validate_plan(plan)
     return plan
+
+
+def load_plan(path: str | Path) -> TpPlan:
+    """Read, parse, and validate a plan.json. Raise ValueError on a bad plan."""
+    return parse_plan(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
 def dump_plan(plan: TpPlan) -> str:

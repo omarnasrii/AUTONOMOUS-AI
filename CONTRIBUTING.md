@@ -7,8 +7,10 @@ Thank you for helping. These rules keep the project safe to run on a desktop.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
+python -m mypy
 pytest -v
-ruff check src tests
+python3 benchmarks/run.py
+ruff check src tests benchmarks
 ```
 
 ## The merge gate: CI
@@ -17,7 +19,7 @@ Every push and pull request runs the same jobs. All must pass:
 
 | Job | What it checks |
 | --- | --- |
-| `test` | every test, with line coverage at or above the floor in `ci.yml`; `ruff check`; `zensical build --strict` |
+| `test` | every test, with line coverage at or above the floor in `ci.yml`; `mypy`; `ruff check`; `zensical build --strict` |
 | `build` | `python -m build` |
 | `docs` | `mkdocs build --strict` and the Pages deploy |
 | `gitleaks` | secrets in the full git history |
@@ -28,8 +30,10 @@ Actions are pinned by commit SHA.
 
 ## Rules
 
-1. **Tests stay offline.** Do not inject real input or touch the network. Use
-   `backends/fake.py` and monkeypatch the system calls.
+1. **Unit tests stay offline.** Do not inject real input or touch the network. Use
+   `backends/fake.py` and monkeypatch the system calls. The GUI success-rate
+   tests and benchmark start their own test apps and skip when no display or
+   browser is available.
 2. **Input stays guarded.** Keep the stop-guard check and the destructive-action
    check in the path of every action.
 3. **No secrets.** Do not put keys, tokens, or passwords in code, tests,

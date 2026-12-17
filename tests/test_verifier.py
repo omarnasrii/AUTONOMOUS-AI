@@ -159,6 +159,27 @@ def test_window_title_check(tmp_path):
 
 
 @pytest.mark.skipif(not (HAS_OCR and HAS_FONT), reason="OCR or a TrueType font is missing")
+def test_ocr_reads_small_text_on_a_dark_screenshot(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTONOMOUS_IA_OCR_CACHE", str(tmp_path / "ocr"))
+    monkeypatch.setattr(verifier, "_OCR_ENSEMBLE", None)
+    path = tmp_path / "dark.png"
+    image = Image.new("RGB", (558, 387), (20, 20, 20))
+    draw = ImageDraw.Draw(image)
+    draw.text((180, 95), "RESULT OK", fill=(240, 240, 240), font=_font(18))
+    draw.rectangle((60, 120, 330, 160), outline=(120, 120, 120), width=1)
+    draw.text((140, 130), "Show result", fill=(235, 235, 235), font=_font(16))
+    image.save(path)
+    verdict = verifier.verify(
+        path,
+        [
+            {"kind": "text_present", "value": "RESULT OK"},
+            {"kind": "text_present", "value": "Show result"},
+        ],
+    )
+    assert verdict.passed, verdict.reasons
+
+
+@pytest.mark.skipif(not (HAS_OCR and HAS_FONT), reason="OCR or a TrueType font is missing")
 def test_ocr_reads_the_expected_text(tmp_path):
     path = tmp_path / "text.png"
     _good_image(path, 3)
@@ -186,6 +207,61 @@ def test_french_error_patterns_cover_common_words():
     for phrase in ("Erreur", "Échec", "Echec", "Accès refusé", "acces refuse",
                    "Impossible", "introuvable"):
         assert any(pattern.search(phrase) for pattern in COMPILED_PATTERNS), phrase
+
+
+def test_text_checks_use_app_text_without_ocr(tmp_path, monkeypatch):
+    path = tmp_path / "shot.png"
+    _good_image(path, 1)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("OCR must not run when the app text is present")
+
+    monkeypatch.setattr(verifier, "ocr_text", boom)
+    verdict = verifier.verify(
+        path,
+        [
+            {"kind": "text_present", "value": "Somme = 1010"},
+            {"kind": "no_error_phrase"},
+        ],
+        text="code line\nSomme = 1010\n",
+    )
+    assert verdict.passed, verdict.reasons
+
+
+def test_text_checks_use_app_text_for_error_phrases(tmp_path, monkeypatch):
+    path = tmp_path / "shot.png"
+    _good_image(path, 1)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("OCR must not run when the app text is present")
+
+    monkeypatch.setattr(verifier, "ocr_text", boom)
+    verdict = verifier.verify(
+        path,
+        [{"kind": "no_error_phrase"}],
+        text="Error: connection refused",
+    )
+    assert not verdict.passed
+    assert any("error phrase" in reason for reason in verdict.reasons)
+
+
+def test_invalid_roi_ocr_fails_instead_of_skipping(tmp_path):
+    path = tmp_path / "shot.png"
+    _good_image(path, 1)
+    verdict = verifier.verify(path, [{"kind": "roi_ocr", "value": "bad"}])
+    assert not verdict.passed
+    assert any("needs a dict" in reason for reason in verdict.reasons)
+
+
+def test_roi_ocr_outside_the_image_fails(tmp_path):
+    path = tmp_path / "shot.png"
+    _good_image(path, 1)
+    verdict = verifier.verify(
+        path,
+        [{"kind": "roi_ocr", "value": {"roi": [1000, 1000, 100, 100]}}],
+    )
+    assert not verdict.passed
+    assert any("outside the image" in reason for reason in verdict.reasons)
 
 
 def test_missing_ocr_is_a_failure(tmp_path, monkeypatch):
@@ -263,6 +339,31 @@ def test_visual_regression_fails_without_scikit_image(tmp_path, monkeypatch):
     passed, _score, reason = verifier.check_visual_regression(img, "base")
     assert passed is False
     assert "scikit-image" in reason
+
+
+def test_ocr_text_caches_the_fallback(tmp_path, monkeypatch):
+    path = tmp_path / "img.png"
+    _good_image(path, 3)
+    monkeypatch.setenv("AUTONOMOUS_IA_OCR_CACHE", str(tmp_path / "ocr"))
+    monkeypatch.setattr(
+        verifier, "_get_ensemble",
+        lambda: type("MockEnsemble", (), {"available_engines": {}})(),
+    )
+    monkeypatch.setattr(verifier, "ocr_problem", lambda cmd="tesseract": None)
+    calls = []
+
+    class Proc:
+        stdout = b"cached text"
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        return Proc()
+
+    monkeypatch.setattr(verifier.subprocess, "run", fake_run)
+    assert verifier.ocr_text(path) == "cached text"
+    assert verifier.ocr_text(path) == "cached text"
+    assert len(calls) == 1
+    assert list((tmp_path / "ocr" / "text").glob("*.txt"))
 
 
 def test_ensemble_gets_a_default_cache_dir(monkeypatch, tmp_path):

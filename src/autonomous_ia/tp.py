@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import author, status
 from .backends.atspi import AtspiBackend
-from .backends.base import Action
+from .backends.base import Action, Backend
 from .backends.cdp import CdpBackend
 from .backends.pixel import PixelBackend
 from .cheatsheet import get_app_config
@@ -23,7 +23,7 @@ from .errors import ToolError
 from .evidence import read_evidence, write_evidence
 from .lock import desktop_lock
 from .manifest import verify_manifest, write_manifest
-from .plan import TpPlan, load_plan
+from .plan import TpPlan, load_plan, parse_plan, plan_hints
 from .safety import is_destructive
 from .session import Session
 from .stop import StopGuard, install_signal_handlers, restore_signal_handlers
@@ -88,9 +88,9 @@ def all_app_configs(plan: TpPlan) -> dict[str, dict]:
     return configs
 
 
-def build_backends(config: dict, out_dir: str | Path) -> list:
+def build_backends(config: dict, out_dir: str | Path) -> list[Backend]:
     name = config.get("app_name") or config.get("name", "app")
-    backends = []
+    backends: list[Backend] = []
     port = config.get("cdp_port")
     if port:
         backends.append(CdpBackend(int(port), out_dir))
@@ -124,6 +124,7 @@ def run_plan(plan: TpPlan, out_dir: str = "figures", budget: Budget | None = Non
     started = time.monotonic()
     budget = budget or Budget()
     status.ensure_overlay()
+    status.finish_on_exit("The plan stopped before it finished")
     if report_dir:
         status.update("working", "Running the plan and taking the screenshots",
                       step=None, total=None, report=str(report_dir))
@@ -214,6 +215,12 @@ def main(argv=None):
     validate = sub.add_parser("validate", help="check a plan.json")
     validate.add_argument("--plan", required=True)
 
+    template = sub.add_parser("template", help="write a starter plan.json for an app")
+    template.add_argument("--app", required=True)
+    template.add_argument("--report", required=True)
+    template.add_argument("--title", default=None)
+    template.add_argument("--force", action="store_true", help="replace an existing plan.json")
+
     run = sub.add_parser("run", help="run a plan and collect figures")
     run.add_argument("--plan", required=True)
     run.add_argument("--out", default=None, help="figure directory")
@@ -256,6 +263,25 @@ def main(argv=None):
                 sys.exit(1)
             return
 
+        if args.command == "template":
+            from .plan import dump_plan
+            from .plan_templates import build_template
+
+            template_plan = parse_plan(build_template(args.app, args.title))
+            report = Path(args.report)
+            report.mkdir(parents=True, exist_ok=True)
+            path = report / "plan.json"
+            if path.exists() and not args.force:
+                raise ValueError(f"{path} already exists; pass --force to replace it")
+            path.write_text(dump_plan(template_plan), encoding="utf-8")
+            print(json.dumps({
+                "ok": True,
+                "plan": str(path),
+                "apps": [app.get("name") for app in template_plan.apps],
+                "hints": plan_hints(template_plan),
+            }, ensure_ascii=False))
+            return
+
         plan = load_plan(args.plan)
 
         if args.command == "validate":
@@ -267,6 +293,7 @@ def main(argv=None):
                 "consignes": len(plan.consignes),
                 "actions": len(actions),
                 "destructive": destructive,
+                "hints": plan_hints(plan),
             }, ensure_ascii=False))
             return
 

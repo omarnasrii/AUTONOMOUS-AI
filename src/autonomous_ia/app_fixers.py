@@ -3,6 +3,7 @@ import asyncio
 import contextlib
 import re
 from collections.abc import Callable
+from typing import Any
 
 from playwright.async_api import Page
 
@@ -186,7 +187,7 @@ class AppFixer:
             await page.keyboard.type(f'USE {db_name};')
             await asyncio.sleep(0.3)
             # Try Execute All
-            exec_all = await page.query_selector('[role="button"]:has-text("Execute All")')
+            exec_all: Any = await page.query_selector('[role="button"]:has-text("Execute All")')
             if not exec_all:
                 exec_all = await page.query_selector('svg[data-icon="bolt"]')
                 if exec_all:
@@ -201,7 +202,7 @@ class AppFixer:
     async def _mysql_fix_create_table(self, page: Page, errors: list[dict]):
         """Re-run full script which contains CREATE TABLE statements."""
         print("    Fixing: Missing table -> re-running full script (includes CREATE TABLE)")
-        await self._mysql_fix_use_database(page)
+        await self._mysql_fix_use_database(page, errors)
 
     async def _pt_reconnect_device(self, page: Page, errors: list[dict]):
         """Packet Tracer: try to reconnect device/link."""

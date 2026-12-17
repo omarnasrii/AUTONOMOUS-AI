@@ -140,7 +140,7 @@ you need one specific step:
 
 | Way | Command | Details |
 |---|---|---|
-| Plan-driven | `autonomous-tp validate/run/author/lint/replay` | [tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/) |
+| Plan-driven | `autonomous-tp template/validate/run/author/lint/replay` | [tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/) |
 | Model planner loop | `autonomous-plan --goal "..." --app <name>` | [planner](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/plan/) |
 | Manual report | `autonomous-new-report`, `autonomous-shot`, `autonomous-md2pdf`, `autonomous-build-report` | [Quickstart](https://omarnasrii.github.io/AUTONOMOUS-AI/quickstart/) |
 | Legacy one-command | `autonomous-run-tp --title ... --steps '[...]'` | [run-tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/run-tp/) |
@@ -210,8 +210,9 @@ Read [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/) and
 | Command | What it does |
 |---|---|
 | `autonomous task --report DIR` | Run or resume the whole workflow: check plan, open app, capture, author, lint, build, replay. |
-| `autonomous doctor` | Check desktop tools, backends, accessibility, cheatsheet, input, lock, and overlay. |
+| `autonomous doctor` | Check desktop tools, backends, accessibility, cheatsheet, input, lock, and overlay. Use `--plan PATH` to check the exact facts a plan needs. |
 | `autonomous status --report DIR` | Show the saved task state and next action. |
+| `autonomous overlay --phrase "..." --step N --total M` | Update the automation status overlay during a custom script. |
 | `autonomous tools` | List all tools as JSON. |
 | `autonomous-run-tp --title "T" --steps '[...]'` | Legacy full pipeline: report, capture, PDF/DOCX. Returns JSON. |
 | `autonomous-new-report "Title"` | Create the Markdown template and `capture.sh`, then open the editor. |
@@ -223,7 +224,8 @@ Read [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/) and
 | `autonomous-md2pdf in.md [out.pdf]` | Styled A4 PDF. Default output is `in.pdf`. |
 | `autonomous-build-report [dir]` | Capture, dedupe, recompress, gate evidence, build PDF and DOCX. |
 | `autonomous-control <x> <y>` | Move the pointer to `(x, y)` and click. |
-| `autonomous-tp validate --plan plan.json` | Check the plan before any app starts. Lists destructive steps. |
+| `autonomous-tp template --app packet-tracer --report DIR` | Write a starter `plan.json` from a per-app template. |
+| `autonomous-tp validate --plan plan.json` | Check the plan before any app starts. Lists destructive steps and quality hints. |
 | `autonomous-tp run --plan plan.json --report DIR` | Run a plan: figures, evidence, manifest, report. |
 | `autonomous-tp run --plan plan.json --dry-run` | Print the actions. Start nothing. |
 | `autonomous-tp author --plan plan.json --report DIR` | Write `rapport.md` from verified evidence. |
@@ -293,8 +295,9 @@ Log out and back in after the accessibility change.
 ```bash
 pip install -e ".[auto]"     # dogtail / AT-SPI helpers
 pip install -e ".[capture]"  # scikit-image for visual regression checks
-pip install -e ".[ocr]"      # OCR engine ensemble
 pip install -e ".[input]"    # docling for PDF briefs
+
+OCR uses the system `tesseract` command with the `eng` and `fra` language packs.
 ```
 
 ---
@@ -420,7 +423,8 @@ src/autonomous_ia/
 ├── cli.py           console entry points
 └── templates/       report template (local logo not in git)
 scripts/             code2img, term2img, local TP helpers
-tests/               unit tests
+tests/               unit tests and GUI success-rate tests
+benchmarks/          real GUI task suite and success-rate runner (see docs/benchmarks.md)
 docs/                documentation site
 .opencode/plugins/   OpenCode tools: autonomous_task, autonomous_doctor, autonomous_status, run_tp, tp_plan_validate, tp_run_plan, tp_lint_report
 input/               your TP data (consignes, references) - content not committed
@@ -439,9 +443,11 @@ cd AUTONOMOUS-AI
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
+python -m mypy
 pytest -v
-coverage run -m pytest && coverage report --fail-under=60
-ruff check src tests
+coverage run -m pytest && coverage report --fail-under=80
+ruff check src tests benchmarks
+python3 benchmarks/run.py
 mkdocs build --strict
 ```
 

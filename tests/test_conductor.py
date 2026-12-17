@@ -35,6 +35,7 @@ def test_task_asks_for_a_plan(tmp_path, monkeypatch):
     assert result["success"] is False
     assert result["stage"] == "needs_plan"
     assert result["apps"]
+    assert "packet-tracer" in result["templates"]
     assert (report / "task.json").is_file()
 
 
@@ -80,6 +81,23 @@ def _fake_build(monkeypatch, calls):
         (out / f"{kwargs['name']}.pdf").write_bytes(b"%PDF")
         (out / f"{kwargs['name']}.docx").write_bytes(b"docx")
     return fake_build
+
+
+def test_task_stops_on_a_window_title_mismatch(tmp_path, monkeypatch):
+    monkeypatch.setattr("autonomous_ia.tp.get_app_config", lambda name: {})
+    _plan(tmp_path)
+    report = tmp_path / "report"
+    calls = []
+    monkeypatch.setattr(conductor, "ensure_open", lambda config, out, log=None: (None, None))
+    monkeypatch.setattr(
+        conductor, "preflight_window_titles",
+        lambda configs: "packet-tracer: window_match 'PT' does not match an open window",
+    )
+    monkeypatch.setattr(conductor.tp, "run_plan", lambda *a, **k: calls.append("run"))
+    result = conductor.task(report, log=lambda message: None)
+    assert result["stage"] == "app_error"
+    assert "does not match an open window" in result["reason"]
+    assert calls == []
 
 
 def test_task_runs_the_whole_flow(tmp_path, monkeypatch):

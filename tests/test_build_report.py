@@ -120,6 +120,60 @@ def test_evidence_gate_reads_figure_sidecars_without_jsonl(tmp_path):
     assert any("synthetic" in problem for problem in problems)
 
 
+def test_evidence_gate_requires_a_record_for_each_referenced_figure(tmp_path):
+    _report(tmp_path)
+    (tmp_path / "rapport.md").write_text(
+        "# Test\n\n![x](figures/a.png)\n", encoding="utf-8"
+    )
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    (figures / "a.png").write_bytes(b"png")
+    problems = build_report._evidence_problems(tmp_path, figures)
+    assert any("no evidence record" in problem for problem in problems)
+
+
+def test_evidence_gate_accepts_a_covered_figure(tmp_path):
+    from autonomous_ia.evidence import EvidenceRecord, write_evidence
+    from autonomous_ia.verifier import sha256
+
+    _report(tmp_path)
+    (tmp_path / "rapport.md").write_text(
+        "# Test\n\n![x](figures/a.png)\n", encoding="utf-8"
+    )
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    image = figures / "a.png"
+    image.write_bytes(b"png")
+    write_evidence(
+        tmp_path / "evidence.jsonl",
+        [EvidenceRecord(
+            figure="a", source="live", verdict="pass", sha256=sha256(image)
+        )],
+    )
+    assert build_report._evidence_problems(tmp_path, figures) == []
+
+
+def test_evidence_gate_rejects_a_changed_figure(tmp_path):
+    from autonomous_ia.evidence import EvidenceRecord, write_evidence
+
+    _report(tmp_path)
+    (tmp_path / "rapport.md").write_text(
+        "# Test\n\n![x](figures/a.png)\n", encoding="utf-8"
+    )
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    image = figures / "a.png"
+    image.write_bytes(b"png")
+    write_evidence(
+        tmp_path / "evidence.jsonl",
+        [EvidenceRecord(
+            figure="a", source="live", verdict="pass", sha256="wrong"
+        )],
+    )
+    problems = build_report._evidence_problems(tmp_path, figures)
+    assert any("hash does not match" in problem for problem in problems)
+
+
 def test_dedupe_rewrites_referenced_duplicates(tmp_path):
     figures = tmp_path / "figures"
     figures.mkdir()

@@ -9,7 +9,7 @@ import hashlib
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple, Protocol
+from typing import ClassVar, NamedTuple, Protocol
 
 
 class Capability(str, Enum):
@@ -41,7 +41,10 @@ class Observation:
 
     @property
     def state_hash(self) -> str:
-        basis = f"{self.app}|{self.window}|{self.text}|{self.meta.get('image_hash', '')}"
+        basis = (
+            f"{self.app}|{self.window}|{self.text}|"
+            f"{self.meta.get('image_hash', '')}|{self.meta.get('state_digest', '')}"
+        )
         return hashlib.sha256(basis.encode("utf-8")).hexdigest()[:16]
 
 
@@ -66,7 +69,7 @@ class ActionResult:
 
 class Backend(Protocol):
     name: str
-    capabilities: set[Capability]
+    capabilities: ClassVar[set[Capability]]
 
     def probe(self) -> ProbeResult: ...
     def observe(self, target: str | None = None) -> Observation: ...

@@ -55,16 +55,30 @@ def _strip_numbering(text):
     return re.sub(r"Table\s+\d+\s*[—-]\s*", "", text)
 
 
+def _report_folder(tmp_path):
+    from autonomous_ia.evidence import EvidenceRecord, write_evidence
+    from autonomous_ia.verifier import sha256
+
+    folder = tmp_path / "report"
+    (folder / "figures").mkdir(parents=True)
+    figure = folder / "figures" / "schema.png"
+    Image.new("RGB", (320, 200), (200, 200, 200)).save(figure)
+    (folder / "rapport.md").write_text(REPORT, encoding="utf-8")
+    write_evidence(
+        folder / "evidence.jsonl",
+        [EvidenceRecord(
+            figure="schema", source="live", verdict="pass", sha256=sha256(figure)
+        )],
+    )
+    return folder
+
+
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_pdf_and_docx_agree_on_text(tmp_path, monkeypatch):
     pytest.importorskip("weasyprint")
     monkeypatch.setenv("AUTONOMOUS_IA_LINT", "off")
 
-    folder = tmp_path / "report"
-    (folder / "figures").mkdir(parents=True)
-    Image.new("RGB", (320, 200), (200, 200, 200)).save(folder / "figures" / "schema.png")
-    (folder / "rapport.md").write_text(REPORT, encoding="utf-8")
-
+    folder = _report_folder(tmp_path)
     build_report.build(str(folder), output_dir=str(tmp_path / "output"), name="tp", quiet=True)
     docx = tmp_path / "output" / "tp.docx"
     pdf = tmp_path / "output" / "tp.pdf"
@@ -86,11 +100,7 @@ def test_no_temp_markdown_left_behind(tmp_path, monkeypatch):
     pytest.importorskip("weasyprint")
     monkeypatch.setenv("AUTONOMOUS_IA_LINT", "off")
 
-    folder = tmp_path / "report"
-    (folder / "figures").mkdir(parents=True)
-    Image.new("RGB", (320, 200), (200, 200, 200)).save(folder / "figures" / "schema.png")
-    (folder / "rapport.md").write_text(REPORT, encoding="utf-8")
-
+    folder = _report_folder(tmp_path)
     build_report.build(str(folder), output_dir=str(tmp_path / "output"), name="tp", quiet=True)
     assert not (folder / "rapport.pandoc.md").exists()
     assert not (folder / "rapport.docx").exists()

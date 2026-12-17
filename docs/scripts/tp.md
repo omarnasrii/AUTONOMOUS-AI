@@ -4,6 +4,7 @@ Validate and run a TP plan. The plan states the consignes, the actions, and the
 assertions that prove each capture.
 
 ```bash
+autonomous-tp template --app packet-tracer --report tps/tp3
 autonomous-tp validate --plan plan.json
 autonomous-tp run --plan plan.json --report tps/tp3
 autonomous-tp author --plan plan.json --report tps/tp3
@@ -14,7 +15,10 @@ autonomous-tp lint --report tps/tp3
 | Option | Applies to | Effect |
 |---|---|---|
 | `--plan PATH` | validate, run, author | The plan file. |
-| `--report DIR` | run, author, replay, lint | Report folder. |
+| `--report DIR` | template, run, author, replay, lint | Report folder. |
+| `--app NAME` | template | App name: `packet-tracer`, `mysql-workbench`, `konsole`, or `browser`. |
+| `--title TEXT` | template | Plan title. |
+| `--force` | template | Replace an existing `plan.json`. |
 | `--out DIR` | run | Figure directory. Default: `figures/` next to the plan. |
 | `--max-seconds N` | run | Deadline for the run. Default: 1800. |
 | `--dry-run` | run | Print the actions. Start nothing. |
@@ -47,12 +51,33 @@ Rules:
 - Every consigne has an `id`, a `title`, steps, and at least one evidence figure.
 - Every capture has a simple `name` and at least one `expect`.
 - `expect` kinds: `file_valid`, `min_size`, `not_blank`, `window_title`,
-  `text_present`, `no_error_phrase`. `window_title` compares the text with
-  the real window title from the backend.
+  `text_present`, `no_error_phrase`, `visual_regression`, `roi_ocr`.
+  `window_title` compares the text with the real window title from the
+  backend. `text_present` and `no_error_phrase` use the app text when the
+  backend gives it. `roi_ocr` uses a dict value with `roi` and four numbers.
 - Plan steps: `focus`, `click`, `type`, `key`, `wait`, `run`, `open`, `capture`.
+- A `focus` step needs `target.window`.
+- A `click` step needs `target.selector`, or `target.x` and `target.y`.
+- A `type` or `key` step needs a `value`.
 - A `run` step runs a shell command and obeys the destructive-action check.
 - An `open` step needs an `app` and optional launch options. A plan can use more
   than one app, and each action can name its `app`.
+- `validate` also prints `hints`. A hint names a weak check, such as a capture
+  with only structural checks or a consigne without `no_error_phrase`.
+
+## Templates
+
+A template writes a starter `plan.json` with `open`, `focus`, `wait`, and
+`capture` steps. It fills the focus window from the cheatsheet `window_match`.
+Edit the consignes, names, and checks for the TP.
+
+The cheatsheet holds machine facts: paths, containers, ports, and window names.
+A template holds the reusable step and proof recipe. The two roles are
+different.
+
+```bash
+autonomous-tp template --app mysql-workbench --report tps/tp3 --title "TP SQL"
+```
 
 ## Run
 
@@ -61,6 +86,10 @@ The runner picks a backend by capability:
 1. CDP when the app answers on its port.
 2. AT-SPI when the window is in the accessibility tree.
 3. Pixels: KWin focus plus an active-window capture.
+
+Before the run, the conductor checks that each open app window matches its
+`window_match`. A mismatch stops with stage `app_error` and lists the open
+windows.
 
 The controller stops on a failed assertion, a repeated action, two actions
 without progress, the action budget, or the deadline.

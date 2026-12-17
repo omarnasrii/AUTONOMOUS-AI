@@ -122,6 +122,7 @@ def run_script(script, cwd, timeout_s: float = 300):
     timer = threading.Timer(timeout_s, kill)
     timer.daemon = True
     timer.start()
+    assert proc.stdout is not None
     try:
         for line in proc.stdout:
             line = line.rstrip("\n")
@@ -272,6 +273,7 @@ def run_tp(
     capture_path.unlink(missing_ok=True)
 
     status.ensure_overlay()
+    status.finish_on_exit("The TP stopped before it finished")
     status.update("working", "Running the steps and taking the screenshots",
                   step=None, total=None, report=str(report_dir))
     result = tp.run_plan(

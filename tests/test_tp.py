@@ -109,6 +109,21 @@ def test_dry_run_prints_the_actions(tmp_path, capsys):
     assert [action["kind"] for action in out["actions"]][:2] == ["focus", "wait"]
 
 
+def test_template_command_writes_a_plan(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("autonomous_ia.plan_templates.get_app_config", lambda name: {})
+    report = tmp_path / "report"
+    tp.main(["template", "--app", "konsole", "--report", str(report)])
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True
+    assert out["apps"] == ["konsole"]
+    path = report / "plan.json"
+    assert path.is_file()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["consignes"][0]["steps"][1]["target"]["window"] == "konsole"
+    with pytest.raises(SystemExit, match="already exists"):
+        tp.main(["template", "--app", "konsole", "--report", str(report)])
+
+
 def test_bad_plan_exits_with_a_message(tmp_path):
     data = dict(PLAN)
     data["version"] = 9

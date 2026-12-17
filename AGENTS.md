@@ -36,13 +36,14 @@ build request:
 1. Call the plugin tool `autonomous_task` with a report folder such as
    `tps/<name>`. The CLI equivalent is `autonomous task --report tps/<name>`.
 2. If it returns stage `needs_plan`: read `input/`, write `plan.json` in the
-   report folder, and call `autonomous_task` again.
+   report folder, and call `autonomous_task` again. Start from a template when
+   one fits: `autonomous-tp template --app <app> --report <dir>`.
 3. If it returns `needs_approval`: ask the user once. Call again with
    `allowDestructive: true` or `--allow-destructive`.
 4. If it returns `lint_failed`: fix `rapport.md`, then call again. It resumes at
    lint without overwriting the report.
-5. If it returns `app_error` or a missing tool: call `autonomous_doctor`, fix
-   the reported item, then retry.
+5. If it returns `app_error` or a missing tool: call `autonomous_doctor` with
+   the plan path, fix the reported item, then retry.
 6. If it returns `done`: report the PDF and DOCX paths from the result.
 
 For one-off or low-level work, keep using `run_tp`, `tp_plan_validate`,
@@ -70,7 +71,8 @@ Automation toolkit for school TPs (travaux pratiques):
 | `autonomous-md2pdf report.md` | Build styled A4 PDF (WeasyPrint, auto-numbered) |
 | `autonomous-build-report dir/` | Run capture.sh, dedupe, recompress, build PDF/DOCX (outputs to output/) |
 | `autonomous-control <x> <y>` | Pointer control via ydotool (origin clamp, one move) |
-| `autonomous-tp validate --plan plan.json` | Check a plan before any app starts. Lists destructive steps. |
+| `autonomous-tp template --app <app> --report DIR` | Write a starter `plan.json` for an app. |
+| `autonomous-tp validate --plan plan.json` | Check a plan before any app starts. Lists destructive steps and quality hints. |
 | `autonomous-tp run --plan plan.json --report DIR` | Run a plan: figures, evidence, manifest, report. |
 | `autonomous-tp run --plan plan.json --allow-destructive` | Allow destructive actions (delete, drop table, erase, send mail). |
 | `autonomous-tp author --plan plan.json --report DIR` | Write `rapport.md` from verified evidence. |
@@ -78,7 +80,7 @@ Automation toolkit for school TPs (travaux pratiques):
 | `autonomous-tp lint --report DIR` | Report violations as JSON. |
 | `autonomous-plan --goal "..." --app <name>` | Light model loop: observe, read command lines, run them. |
 | `autonomous task --report DIR` | Run or resume the whole workflow for a report folder. |
-| `autonomous doctor` | Check setup: tools, backends, accessibility, cheatsheet, input, lock. |
+| `autonomous doctor --plan PATH` | Check setup and the exact app facts a plan needs. |
 | `autonomous status --report DIR` | Show task state and next action. |
 | `autonomous tools` | Print the tool catalog as JSON. |
 
@@ -178,6 +180,23 @@ plugin adds the tools `autonomous_task`, `autonomous_doctor`,
 - **Generated documents must not include machine-specific details** (OS version, DE, Wayland/X11, app implementation details like Electron/Chromium, automation method). Keep reports portable and professional. The file must carry no generator or tool metadata, and no line that says it was produced automatically. It must read as if a person wrote it.
 - **Machine-specific values (ports, database names, container names, credentials, paths) go in the cheatsheet** (`~/.config/autonomous-ia/cheatsheet.yaml`). Repo code stays portable. Never commit the cheatsheet.
 
+## Overlay during automation
+
+The overlay is for automation and report work, not for plain code edits or
+tests. The conductor, plan runner, screenshot command, planner, and build
+commands start it themselves.
+
+For a custom automation script (for example, VSCode captures for a TP), update
+the overlay before each step and mark the end:
+
+```bash
+autonomous overlay --phrase "Compiling the C++ exercises" --step 1 --total 5
+autonomous overlay --done
+```
+
+The capture and input helpers also show a fallback phrase and hide the overlay
+during every screenshot.
+
 ## How to Fulfil a Request
 
 The user speaks in plain words. Select the cheapest path that reaches the goal.
@@ -193,11 +212,14 @@ routing steps above. For a simple scripted run, `run_tp` remains available as a
 native tool.
 
 ### "Make a TP report with a proof for each step"
-Write `plan.json` in the report folder, then call `autonomous_task`. The
-conductor validates, opens the app, runs the plan, authors, lints, builds, and
-replays. It resumes after a lint fix. The low-level commands remain available:
+Write `plan.json` in the report folder, then call `autonomous_task`. A template
+gives a starter plan: `autonomous-tp template --app <app> --report tps/<name>`.
+The conductor validates, opens the app, runs the plan, authors, lints, builds,
+and replays. It resumes after a lint fix. The low-level commands remain
+available:
 
 ```bash
+autonomous-tp template --app <app> --report tps/<name>
 autonomous-tp validate --plan plan.json
 autonomous-tp run --plan plan.json --report tps/<name>
 autonomous-tp author --plan plan.json --report tps/<name>

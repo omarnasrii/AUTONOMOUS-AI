@@ -73,8 +73,22 @@ def _vlm_ocr(path: str | Path) -> str | None:
         return None
 
 
-def ocr_text(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
-    """Read the text of an image using the OCR ensemble. Fallback to tesseract."""
+def _ocr_text_cache_path(
+    path: str | Path, tesseract_cmd: str = "tesseract"
+) -> Path | None:
+    try:
+        digest = sha256(path)
+    except OSError:
+        return None
+    base = Path(
+        os.environ.get("AUTONOMOUS_IA_OCR_CACHE")
+        or Path.home() / ".cache" / "autonomous-ia" / "ocr"
+    )
+    cmd_tag = hashlib.sha256(str(tesseract_cmd).encode("utf-8")).hexdigest()[:8]
+    return base / "text" / f"{digest}.{OCR_LANGS}.{cmd_tag}.v4.txt"
+
+
+def _ocr_text_uncached(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
     # Try ensemble first
     try:
         ensemble = _get_ensemble()
@@ -106,6 +120,24 @@ def ocr_text(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
     return proc.stdout.decode("utf-8", errors="ignore")
 
 
+def ocr_text(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
+    """Read the text of an image using the OCR ensemble. Fallback to tesseract."""
+    cache_path = _ocr_text_cache_path(path, tesseract_cmd)
+    if cache_path is not None and cache_path.is_file():
+        try:
+            return cache_path.read_text(encoding="utf-8")
+        except OSError:
+            pass
+    text = _ocr_text_uncached(path, tesseract_cmd)
+    if cache_path is not None:
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(text, encoding="utf-8")
+        except OSError:
+            pass
+    return text
+
+
 def ocr_text_ensemble(path: str | Path) -> tuple[str, float, list[dict]]:
     """Read text using OCR ensemble. Returns (text, confidence, regions)."""
     ensemble = _get_ensemble()
@@ -133,7 +165,7 @@ def _ssim_compare(img1: Image.Image, img2: Image.Image) -> float:
     # Resize to match if different sizes
     if arr1.shape != arr2.shape:
         from PIL import Image as PILImage
-        img2_resized = img2.resize(img1.size, PILImage.LANCZOS)
+        img2_resized = img2.resize(img1.size, PILImage.Resampling.LANCZOS)
         arr2 = np.array(img2_resized.convert("L"), dtype=np.float32)
 
     score = structural_similarity(arr1, arr2, data_range=255, gaussian_weights=True, sigma=1.5)
@@ -148,7 +180,7 @@ def _save_diff(current_img: Image.Image, baseline_img: Image.Image,
     baseline = baseline_img.convert("RGB")
     current = current_img.convert("RGB")
     if baseline.size != current.size:
-        baseline = baseline.resize(current.size, Image.LANCZOS)
+        baseline = baseline.resize(current.size, Image.Resampling.LANCZOS)
     diff = ImageChops.difference(current, baseline).convert("L")
     mask = diff.point(lambda value: 255 if value > 16 else 0)
     if mask.histogram()[255] == 0:
@@ -191,11 +223,11 @@ def check_visual_regression(
         return True, 1.0, "baseline created"
 
     try:
-        with Image.open(current_path) as current_img, Image.open(baseline_path) as baseline_img:
+        with Image.open(current_path) as current_source, Image.open(baseline_path) as baseline_source:
+            current_img = current_source.copy()
+            baseline_img = baseline_source.copy()
             # Apply masks if provided
             if mask_regions:
-                current_img = current_img.copy()
-                baseline_img = baseline_img.copy()
                 from PIL import ImageDraw
                 draw_current = ImageDraw.Draw(current_img)
                 draw_baseline = ImageDraw.Draw(baseline_img)
@@ -237,8 +269,15 @@ def check_roi_ocr(
     """
     try:
         with Image.open(path) as img:
-            x, y, w, h = roi
-            roi_img = img.crop((x, y, x + w, y + h))
+            width, height = img.size
+            x, y, w, h = (int(value) for value in roi)
+            left = max(0, min(x, width))
+            top = max(0, min(y, height))
+            right = max(left, min(x + w, width))
+            bottom = max(top, min(y + h, height))
+            if right <= left or bottom <= top:
+                return False, "", "ROI is outside the image"
+            roi_img = img.crop((left, top, right, bottom))
 
         import tempfile
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
@@ -274,8 +313,12 @@ def verify(
     window: str | None = None,
     min_width: int = DEFAULT_MIN_WIDTH,
     min_height: int = DEFAULT_MIN_HEIGHT,
+    text: str | None = None,
 ) -> Verdict:
-    """Run the checks. Return a verdict with every check and its reason."""
+    """Run the checks. Return a verdict with every check and its reason.
+
+    When ``text`` contains the app's own text, text checks use it and skip OCR.
+    """
     path = Path(path)
     checks: list[Check] = []
     reasons: list[str] = []
@@ -292,14 +335,14 @@ def verify(
         try:
             with Image.open(path) as probe:
                 probe.verify()
-            with Image.open(path) as source:
-                image = source.convert("RGB")
+            with Image.open(path) as image_file:
+                image = image_file.convert("RGB")
         except Exception as exc:  # noqa: BLE001 - Pillow raises several error types
             valid = False
             add("file_valid", False, str(path), f"invalid image: {exc}")
     if not checks:
         add("file_valid", valid, str(path), None if valid else "file is missing or empty")
-    if not valid:
+    if not valid or image is None:
         return Verdict("fail", checks, reasons)
 
     # 2. Size. A cropped title bar or a thumbnail is not proof.
@@ -324,13 +367,14 @@ def verify(
     )
 
     # 4. The requested checks.
-    text = None
+    app_text = text.strip() if isinstance(text, str) and text.strip() else None
+    ocr_value = None
     for assertion in assertions:
         kind, value = _assertion_parts(assertion)
         if kind == "file_valid" or kind == "min_size" or kind == "not_blank":
             continue
         elif kind == "window_title":
-            matched = bool(window) and (value or "").casefold() in window.casefold()
+            matched = window is not None and (value or "").casefold() in window.casefold()
             add(
                 "window_title",
                 matched,
@@ -338,14 +382,15 @@ def verify(
                 None if matched else f"window title {window!r} does not contain {value!r}",
             )
         elif kind in ("text_present", "no_error_phrase"):
-            if text is None:
+            if app_text is None and ocr_value is None:
                 try:
-                    text = ocr_text(path)
+                    ocr_value = ocr_text(path)
                 except RuntimeError as exc:
                     add(kind, False, value, str(exc))
                     continue
+            text_source = app_text if app_text is not None else (ocr_value or "")
             if kind == "text_present":
-                found = (value or "").casefold() in text.casefold()
+                found = (value or "").casefold() in text_source.casefold()
                 add(
                     kind,
                     found,
@@ -353,7 +398,7 @@ def verify(
                     None if found else f"text not found: {value!r}",
                 )
             else:
-                hits = sorted({m.group() for p in COMPILED_PATTERNS for m in p.finditer(text)})
+                hits = sorted({m.group() for p in COMPILED_PATTERNS for m in p.finditer(text_source)})
                 add(
                     kind,
                     not hits,
@@ -374,12 +419,12 @@ def verify(
             add("visual_regression", passed, f"SSIM={score:.4f}", reason)
         elif kind == "roi_ocr":
             # value: {"roi": [x,y,w,h], "expected": "text", "forbidden": ["pattern1", "pattern2"]}
-            if isinstance(value, dict):
-                roi = tuple(value.get("roi", [0, 0, 100, 100]))
-                expected = value.get("expected")
-                forbidden = value.get("forbidden")
-            else:
+            if not isinstance(value, dict):
+                add("roi_ocr", False, None, "roi_ocr needs a dict value")
                 continue
+            roi = tuple(value.get("roi", [0, 0, 100, 100]))
+            expected = value.get("expected")
+            forbidden = value.get("forbidden")
             passed, extracted, reason = check_roi_ocr(path, roi, expected, forbidden)
             add("roi_ocr", passed, extracted[:100] if extracted else "", reason)
         else:

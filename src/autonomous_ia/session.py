@@ -34,6 +34,7 @@ class Session:
     out_dir: str | None = None
     current_app: str | None = None
     app_backends: dict = field(default_factory=dict)
+    selected_backends: dict = field(default_factory=dict)
 
     def remaining(self) -> float:
         return self.deadline_s - (time.monotonic() - self.started)
@@ -43,16 +44,38 @@ class Session:
         if self.remaining() <= 0:
             raise TimeoutError("session deadline reached")
 
+    def _backend_key(self, required: set[Capability]) -> tuple:
+        return (tuple(id(backend) for backend in self.backends), frozenset(required))
+
     def backend(self, required: set[Capability]) -> Backend:
-        return select(self.backends, required)
+        key = self._backend_key(required)
+        backend = self.selected_backends.get(key)
+        if backend is not None:
+            return backend
+        backend = select(self.backends, required)
+        self.selected_backends[key] = backend
+        return backend
+
+    def _drop_backend(self, required: set[Capability]) -> None:
+        self.selected_backends.pop(self._backend_key(required), None)
 
     def observe(self, required: set[Capability], target: str | None = None) -> Observation:
         self._check()
-        return self.backend(required).observe(target)
+        backend = self.backend(required)
+        try:
+            return backend.observe(target)
+        except Exception:
+            self._drop_backend(required)
+            raise
 
     def act(self, action: Action, required: set[Capability]) -> Observation:
         self._check()
-        return self.backend(required).act(action).observation
+        backend = self.backend(required)
+        try:
+            return backend.act(action).observation
+        except Exception:
+            self._drop_backend(required)
+            raise
 
     def capture(self, name: str, assertions: list, out_dir: str | Path,
                 window: str | None = None) -> tuple[Path, object]:
@@ -60,9 +83,14 @@ class Session:
         from . import screenshot
 
         self._check()
-        backend = self.backend({Capability.SCREENSHOT})
+        required = {Capability.SCREENSHOT}
+        backend = self.backend(required)
         status.update("working", f"Taking a screenshot of {name}")
-        observation = backend.observe()
+        try:
+            observation = backend.observe()
+        except Exception:
+            self._drop_backend(required)
+            raise
         path = Path(out_dir) / f"{name}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
         if observation.screenshot is None:
@@ -72,7 +100,11 @@ class Session:
             # The observation file is a working copy, not a figure.
             observation.screenshot.unlink(missing_ok=True)
         status.update("working", f"Checking the screenshot of {name}")
-        verdict = verify(path, assertions, window=observation.window or window)
+        verdict = verify(
+            path, assertions,
+            window=observation.window or window,
+            text=observation.text or None,
+        )
         screenshot.write_evidence(path, observation.app, verdict)
         if not verdict.passed:
             raise ValidationError(f"{name}: " + "; ".join(verdict.reasons))

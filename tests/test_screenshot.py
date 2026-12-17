@@ -185,6 +185,29 @@ def test_shot_writes_evidence_on_success(tmp_path, monkeypatch):
     assert record.sha256
 
 
+def test_evidence_hash_survives_build_recompress(tmp_path):
+    import shutil
+
+    if not (shutil.which("magick") or shutil.which("mogrify")):
+        pytest.skip("ImageMagick is missing")
+    from PIL import Image
+
+    from autonomous_ia import build_report, screenshot
+    from autonomous_ia.evidence import Verdict, read_evidence
+    from autonomous_ia.verifier import sha256
+
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    image = figures / "a.png"
+    Image.new("RGB", (200, 120), (240, 240, 240)).save(image)
+    screenshot.write_evidence(image, "app", Verdict("pass", []))
+    record = read_evidence(image.with_suffix(".evidence.json"))[0]
+    first = sha256(image)
+    assert record.sha256 == first
+    build_report.recompress(figures)
+    assert sha256(image) == first
+
+
 def test_shot_raises_when_cdp_validation_cannot_run(tmp_path, monkeypatch):
     monkeypatch.setattr(screenshot, "run", _write_png)
     monkeypatch.setattr(screenshot.verifier, "verify", lambda *args, **kwargs: _verdict("pass"))

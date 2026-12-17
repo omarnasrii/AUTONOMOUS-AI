@@ -14,6 +14,7 @@ import time
 
 from PIL import Image, ImageChops
 
+from . import status
 from .process import run
 
 # Sum of the three channel differences. Must stay below 255, because
@@ -57,6 +58,7 @@ def move(dx, dy):
 
 def click():
     """Left click via ydotool (0xC0 = down+up)."""
+    status.ensure_phrase("Clicking where the plan says")
     run(['ydotool', 'click', '0xC0'])
 
 
@@ -68,6 +70,7 @@ def goto(tx, ty, tol=8):
     moves in screen pixels without acceleration, so the second move lands on
     the target on a single-screen layout.
     """
+    status.ensure_phrase("Moving the pointer")
     if shutil.which("wdotool"):
         # shortcut: the wdotool absolute-move path is not verified on this desktop; test before relying on it
         try:

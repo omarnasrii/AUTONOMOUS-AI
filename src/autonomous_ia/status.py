@@ -5,6 +5,7 @@ overlay reads it and draws a status glow. Captures hide the overlay first.
 """
 from __future__ import annotations
 
+import atexit
 import contextlib
 import json
 import os
@@ -39,6 +40,28 @@ def enabled() -> bool:
     return os.environ.get("AUTONOMOUS_IA_OVERLAY", "1") != "0"
 
 
+_guard_pid: int | None = None
+_guard_phrase = "The task stopped before it finished"
+
+
+def _on_exit() -> None:
+    if _guard_pid != os.getpid() or not enabled():
+        return
+    current = read()
+    if current.get("state") in ("working", "thinking", "waiting"):
+        update("error", _guard_phrase, step=None, total=None)
+
+
+def finish_on_exit(phrase: str = "The task stopped before it finished") -> None:
+    """Turn an early process exit into an error state so the overlay can stop."""
+    global _guard_pid, _guard_phrase
+    if _guard_pid == os.getpid():
+        return
+    _guard_pid = os.getpid()
+    _guard_phrase = phrase
+    atexit.register(_on_exit)
+
+
 def _write(path: Path, data: dict) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -51,6 +74,16 @@ def read() -> dict:
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def ensure_phrase(phrase: str, state: str = "working") -> None:
+    """Show a fallback phrase for direct automation helpers when no run is active."""
+    if not enabled():
+        return
+    ensure_overlay()
+    current = read()
+    if current.get("state") not in ("working", "thinking", "waiting") or not current.get("phrase"):
+        update(state, phrase)
 
 
 def update(state: str, phrase: str = "", *, step=_UNSET, total=_UNSET,
@@ -115,6 +148,13 @@ def overlay_pid() -> int | None:
 
 
 def overlay_available() -> bool:
+    # Python 3.15 lazy imports: import PySide6 before any lazy executor is
+    # resolved, then asyncio's run_in_executor sees a lazy_import proxy.
+    try:
+        import concurrent.futures
+        _ = concurrent.futures.ThreadPoolExecutor
+    except Exception:  # noqa: BLE001, S110 - a missing stdlib piece changes nothing
+        pass
     try:
         import PySide6  # noqa: F401
     except Exception:  # noqa: BLE001 - an optional GUI dependency
@@ -171,3 +211,32 @@ def hide_for_capture():
     finally:
         current = read()
         update(current.get("state") or state, current.get("phrase") or phrase, hidden=False)
+
+
+def main(argv=None):
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="autonomous overlay",
+        description="Update the desktop automation status overlay.",
+    )
+    parser.add_argument("--state", default="working",
+                        choices=("working", "thinking", "waiting", "done", "error"))
+    parser.add_argument("--phrase", default="")
+    parser.add_argument("--step", type=int, default=None)
+    parser.add_argument("--total", type=int, default=None)
+    parser.add_argument("--done", action="store_true", help="mark the automation finished")
+    parser.add_argument("--hide", action="store_true", help="hide the overlay during a capture")
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.done:
+        doc = update("done", args.phrase or "Finished — ready for your next request",
+                     step=None, total=None, hidden=False)
+    else:
+        ensure_overlay()
+        doc = update(args.state, args.phrase, step=args.step, total=args.total,
+                     hidden=bool(args.hide))
+    print(json.dumps(doc, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

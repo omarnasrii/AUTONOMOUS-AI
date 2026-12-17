@@ -38,6 +38,7 @@ nav:
       - control: scripts/control.md
   - API Reference: reference.md
   - Evidence and lint: evidence.md
+  - Benchmarks: benchmarks.md
   - Configuration: config.md
 
 plugins:

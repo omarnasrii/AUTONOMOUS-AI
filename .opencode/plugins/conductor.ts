@@ -123,15 +123,19 @@ export default Plugin.define({
       editor.add({
         name: "autonomous_doctor",
         description:
-          "Check the desktop tools, backends, accessibility, cheatsheet, input files, lock, and overlay before an automation run. Returns JSON checks with fixes.",
+          "Check the desktop tools, backends, accessibility, cheatsheet, input files, lock, and overlay before an automation run. Pass plan to check the exact app facts and window titles a plan needs. Returns JSON checks with fixes.",
         input: {
           type: "object",
-          properties: {},
+          properties: {
+            plan: { type: "string", description: "Plan path (default: no plan check)" },
+          },
           additionalProperties: false,
         },
         options: { codemode: true },
-        execute: async (_input: any, context: any) => {
-          const result = await runAutonomous("doctor", [], { signal: context.signal })
+        execute: async (input: any, context: any) => {
+          const args: string[] = []
+          if (input.plan) args.push("--plan", absolute(projectDir, String(input.plan)))
+          const result = await runAutonomous("doctor", args, { signal: context.signal })
           return { content: result.stdout.trim() || result.stderr }
         },
       })

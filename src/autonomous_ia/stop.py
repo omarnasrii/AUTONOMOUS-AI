@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import signal
 from pathlib import Path
+from typing import Any
 
 from .errors import StopError
 
@@ -47,9 +48,9 @@ class StopGuard:
             pass
 
 
-def install_signal_handlers(guard: StopGuard) -> dict[int, object]:
+def install_signal_handlers(guard: StopGuard) -> dict[int, Any]:
     """Turn SIGINT and SIGTERM into a stop. Return the old handlers."""
-    previous: dict[int, object] = {}
+    previous: dict[int, Any] = {}
 
     def handler(signum, _frame):
         guard.trigger(f"signal {signum}")
@@ -63,7 +64,7 @@ def install_signal_handlers(guard: StopGuard) -> dict[int, object]:
     return previous
 
 
-def restore_signal_handlers(previous: dict[int, object]) -> None:
+def restore_signal_handlers(previous: dict[int, Any]) -> None:
     for sig, handler in previous.items():
         try:
             signal.signal(sig, handler)

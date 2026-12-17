@@ -37,6 +37,7 @@ KWIN = ["gdbus", "call", "--session", "--dest", "org.kde.KWin",
 
 def focus_window(pattern: str, caption_pattern: str | None = None) -> bool:
     """Focus a window by resource class substring. Return True on a call."""
+    status.ensure_phrase("Bringing the app window to the front")
     script = f"""
 function main() {{
     var cls = {json.dumps(pattern.casefold())};
@@ -79,13 +80,15 @@ def _run_kwin(script: str) -> bool:
 
 
 def capture_active(path: str) -> None:
-    proc = subprocess.run(
-        ["spectacle", "-a", "-b", "-n", "-o", path],
-        capture_output=True, text=True, timeout=30, check=False,
-    )
-    if proc.returncode != 0 or not Path(path).is_file():
-        raise BackendError(f"active window capture failed: {proc.stderr.strip()[:200]}")
-    time.sleep(0.2)
+    status.ensure_phrase("Taking a screenshot")
+    with status.hide_for_capture():
+        proc = subprocess.run(
+            ["spectacle", "-a", "-b", "-n", "-o", path],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        if proc.returncode != 0 or not Path(path).is_file():
+            raise BackendError(f"active window capture failed: {proc.stderr.strip()[:200]}")
+        time.sleep(0.2)
 
 
 # wtype needs the Wayland virtual-keyboard protocol, which KWin does not offer.
@@ -103,6 +106,7 @@ KEYCODES = {
 
 
 def type_text(text: str) -> None:
+    status.ensure_phrase("Typing the text")
     if shutil.which("ydotool") is None:
         raise ToolError("ydotool: command not found")
     proc = subprocess.run(
@@ -115,6 +119,7 @@ def type_text(text: str) -> None:
 
 def press_key(keys: str) -> None:
     """Press one key, or a chord such as ctrl+c."""
+    status.ensure_phrase("Pressing a key")
     codes = []
     for part in keys.split("+"):
         code = KEYCODES.get(part.strip().casefold())
@@ -167,11 +172,14 @@ class PixelBackend:
         time.sleep(0.4)
 
     def observe(self, target: str | None = None) -> Observation:
-        self.focus()
+        return self._observe(focus=True)
+
+    def _observe(self, focus: bool) -> Observation:
+        if focus:
+            self.focus()
         self.capture_dir.mkdir(parents=True, exist_ok=True)
         path = self.capture_dir / "active.png"
-        with status.hide_for_capture():
-            capture_active(str(path))
+        capture_active(str(path))
         self.rect = self._window_rect()
         return Observation(
             app=self.window_class,
@@ -204,15 +212,22 @@ class PixelBackend:
             control.click()
         elif action.kind == "type":
             self.focus()
-            type_text(action.value or "")
+            try:
+                type_text(action.value or "")
+            except ToolError as exc:
+                raise BackendError(str(exc)) from exc
         elif action.kind == "key":
             self.focus()
-            press_key(action.value or "Return")
+            try:
+                press_key(action.value or "Return")
+            except ToolError as exc:
+                raise BackendError(str(exc)) from exc
         elif action.kind == "wait":
             time.sleep(action.timeout_s)
+            return ActionResult(True, self._observe(focus=True))
         else:
             raise BackendError(f"pixel cannot do {action.kind!r}")
-        return ActionResult(True, self.observe())
+        return ActionResult(True, self._observe(focus=False))
 
     def close(self) -> None:
         pass

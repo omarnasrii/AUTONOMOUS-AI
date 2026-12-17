@@ -49,3 +49,77 @@ def test_status_file_is_valid_json(tmp_path, monkeypatch):
     status.update("thinking", "Checking the plan")
     data = json.loads(status.status_path().read_text(encoding="utf-8"))
     assert data["phrase"] == "Checking the plan"
+
+
+def test_ensure_phrase_sets_a_fallback_only_when_needed(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTONOMOUS_IA_OVERLAY", "1")
+    monkeypatch.setenv("AUTONOMOUS_IA_STATE_DIR", str(tmp_path))
+    monkeypatch.setattr(status, "ensure_overlay", lambda: True)
+    status.ensure_phrase("Taking a screenshot")
+    assert status.read()["phrase"] == "Taking a screenshot"
+    status.update("working", "Running the plan", step=2, total=5)
+    status.ensure_phrase("Typing")
+    assert status.read()["phrase"] == "Running the plan"
+    status.update("done", "Finished")
+    status.ensure_phrase("Moving the pointer")
+    assert status.read()["phrase"] == "Moving the pointer"
+
+
+def test_finish_on_exit_marks_an_active_run_as_error(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[1] / "src"
+    env = dict(
+        os.environ,
+        AUTONOMOUS_IA_OVERLAY="1",
+        AUTONOMOUS_IA_STATE_DIR=str(tmp_path),
+        PYTHONPATH=str(source) + os.pathsep + os.environ.get("PYTHONPATH", ""),
+    )
+    script = (
+        "from autonomous_ia import status\n"
+        "status.update('working', 'Doing a thing')\n"
+        "status.finish_on_exit('The test stopped before it finished')\n"
+    )
+    subprocess.run([sys.executable, "-c", script], env=env, check=True)
+    doc = json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))
+    assert doc["state"] == "error"
+    assert "stopped" in doc["phrase"]
+
+
+def test_finish_on_exit_keeps_a_done_state(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[1] / "src"
+    env = dict(
+        os.environ,
+        AUTONOMOUS_IA_OVERLAY="1",
+        AUTONOMOUS_IA_STATE_DIR=str(tmp_path),
+        PYTHONPATH=str(source) + os.pathsep + os.environ.get("PYTHONPATH", ""),
+    )
+    script = (
+        "from autonomous_ia import status\n"
+        "status.update('working', 'Doing a thing')\n"
+        "status.finish_on_exit()\n"
+        "status.update('done', 'Finished')\n"
+    )
+    subprocess.run([sys.executable, "-c", script], env=env, check=True)
+    doc = json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))
+    assert doc["state"] == "done"
+
+
+def test_overlay_cli_updates_status(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AUTONOMOUS_IA_OVERLAY", "1")
+    monkeypatch.setenv("AUTONOMOUS_IA_STATE_DIR", str(tmp_path))
+    monkeypatch.setattr(status, "ensure_overlay", lambda: True)
+    status.main(["--phrase", "Building the report", "--step", "2", "--total", "5"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["phrase"] == "Building the report"
+    assert out["step"] == 2
+    status.main(["--done"])
+    assert status.read()["state"] == "done"
