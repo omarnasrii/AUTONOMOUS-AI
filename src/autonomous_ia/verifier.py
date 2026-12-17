@@ -108,7 +108,7 @@ def _ocr_text_uncached(path: str | Path, tesseract_cmd: str = "tesseract") -> st
     if problem:
         raise RuntimeError(problem)
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosemgrep - fixed tesseract argument list
             [tesseract_cmd, str(path), "-", "-l", OCR_LANGS],
             capture_output=True,
             timeout=30,

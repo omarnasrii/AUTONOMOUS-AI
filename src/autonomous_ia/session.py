@@ -167,7 +167,7 @@ class Session:
         cwd = Path(self.out_dir).resolve().parent if self.out_dir else Path.cwd()
         timeout = action.timeout_s or 300.0
         proc = subprocess.Popen(  # nosemgrep - plan run steps are shell commands
-            cmd, shell=True, cwd=str(cwd), start_new_session=True,  # nosec B602
+            cmd, shell=True, cwd=str(cwd), start_new_session=True,  # nosec B602  # nosemgrep
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         try:

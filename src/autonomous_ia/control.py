@@ -108,7 +108,7 @@ def check_ydotoold():
     if systemctl is None:
         active = False
     else:
-        active = subprocess.run(
+        active = subprocess.run(  # nosemgrep - fixed systemctl argument list
             [systemctl, "--user", "is-active", "--quiet", "ydotool"],
             check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         ).returncode == 0

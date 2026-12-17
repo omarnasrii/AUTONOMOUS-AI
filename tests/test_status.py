@@ -110,7 +110,9 @@ def test_finish_on_exit_keeps_a_done_state(tmp_path):
         "status.finish_on_exit()\n"
         "status.update('done', 'Finished')\n"
     )
-    subprocess.run([sys.executable, "-c", script], env=env, check=True)
+    subprocess.run(  # nosemgrep - local subprocess for the status test
+        [sys.executable, "-c", script], env=env, check=True
+    )
     doc = json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))
     assert doc["state"] == "done"
 
