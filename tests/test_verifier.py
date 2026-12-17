@@ -17,8 +17,11 @@ BAD = 15
 HAS_OCR = verifier.ocr_problem() is None
 FONT_CANDIDATES = (
     "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
     "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 )
 FONT_PATH = next((path for path in FONT_CANDIDATES if Path(path).is_file()), None)
 HAS_FONT = FONT_PATH is not None
