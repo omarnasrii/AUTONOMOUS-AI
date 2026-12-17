@@ -106,6 +106,8 @@ def test_pixel_probe_and_window_rect(tmp_path, monkeypatch):
 def test_pixel_act_focus_and_wait(tmp_path, monkeypatch):
     monkeypatch.setattr(pixel, "_ydotool_active", lambda: True)
     monkeypatch.setattr(pixel.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(pixel, "type_text", lambda text: None)
+    monkeypatch.setattr(pixel, "press_key", lambda keys: None)
     monkeypatch.setattr(
         pixel, "capture_active", lambda path: Path(path).write_bytes(b"x")
     )

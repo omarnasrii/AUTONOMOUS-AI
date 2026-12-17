@@ -132,6 +132,8 @@ def _install_fake_qt(monkeypatch):
     FakeTimer.instances = []
     FakeEngine.roots = None
     FakeApplication.last = None
+    FakeApplication.driver = None
+    monkeypatch.setattr(overlay.status, "overlay_available", lambda: True)
 
 
 def _exercise_bridge(app, ticks=2):
