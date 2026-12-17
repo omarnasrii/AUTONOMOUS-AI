@@ -246,9 +246,10 @@ only `rapport.md`, `capture.sh`, and `figures/`.
 ### Code comments
 
 Write no comments in code. Do not add `#`, `//`, or `/* */` comments to
-source, test, script, or configuration files. Keep code clear with short
-functions and good names. Keep docstrings and `#!` shebangs. A test rejects
-comments in Python files.
+source, test, script, or configuration files. Put behavior and invariants in
+tests and lint settings, not comments. Keep code clear with short functions and
+good names. Keep docstrings and `#!` shebangs. A test rejects comments in code
+files.
 
 ### Rules for every path
 - Put machine-specific values in the cheatsheet, never in repo code.

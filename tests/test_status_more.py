@@ -7,6 +7,13 @@ from autonomous_ia import status
 from autonomous_ia.backends.base import Action
 
 
+def test_state_dir_defaults_to_the_temp_dir(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTONOMOUS_IA_STATE_DIR", raising=False)
+    monkeypatch.setattr(status.tempfile, "gettempdir", lambda: str(tmp_path))
+    assert status.state_dir() == tmp_path / "autonomous-ia"
+    assert (tmp_path / "autonomous-ia").is_dir()
+
+
 def test_action_phrases_cover_all_actions():
     assert status.action_phrase(Action("open")) == "Opening the app"
     assert status.action_phrase(Action("focus")) == "Bringing the app window to the front"

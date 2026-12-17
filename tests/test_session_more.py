@@ -150,6 +150,12 @@ def test_run_command_times_out(tmp_path):
         session.run_command(session_module.Action("run", value="sleep 5", timeout_s=0.1))
 
 
+def test_run_command_runs_shell_commands(tmp_path):
+    session = session_module.Session([], out_dir=str(tmp_path / "figures"))
+    with pytest.raises(BackendError, match="command failed"):
+        session.run_command(session_module.Action("run", value="echo ok && false"))
+
+
 def test_cleanup_survives_errors_and_reports_orphans(tmp_path):
     class BadClose:
         name = "bad-close"
