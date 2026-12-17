@@ -100,18 +100,24 @@ def run_chromium_cdp(work_dir: Path) -> dict:
         "<p id='out'>Start</p>"
     )
     url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
-    proc = Popen(
-        [
-            str(chrome), "--headless=new", "--no-sandbox", "--disable-gpu",
-            f"--remote-debugging-port={port}",
-            f"--user-data-dir={work_dir / 'profile'}", url,
-        ],
-        stdout=DEVNULL, stderr=DEVNULL,
-        start_new_session=True,
-    )
+    log_path = work_dir / "chromium.log"
+    with log_path.open("wb") as log:
+        proc = Popen(
+            [
+                str(chrome), "--headless=new", "--no-sandbox", "--disable-gpu",
+                "--disable-dev-shm-usage",
+                f"--remote-debugging-port={port}",
+                f"--user-data-dir={work_dir / 'profile'}", url,
+            ],
+            stdout=DEVNULL, stderr=log,
+            start_new_session=True,
+        )
     try:
-        if not _wait_for(lambda: _cdp_ready(port), timeout_s=20):
-            raise RuntimeError("Chromium CDP did not open")
+        if not _wait_for(lambda: _cdp_ready(port), timeout_s=45):
+            tail = log_path.read_text(encoding="utf-8", errors="ignore").strip()[-300:]
+            raise RuntimeError(
+                f"Chromium CDP did not open (exit={proc.poll()}): {tail}"
+            )
 
         from autonomous_ia.backends.base import Action
         from autonomous_ia.backends.cdp import CdpBackend
