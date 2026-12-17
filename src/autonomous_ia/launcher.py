@@ -49,7 +49,7 @@ class HostLauncher:
         if reason:
             raise ToolError(reason)
         env = dict(os.environ, **self.env)
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # nosemgrep - argv comes from the app config
             self.argv(), env=env, start_new_session=True,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
@@ -116,7 +116,7 @@ class DistroboxLauncher(HostLauncher):
 
 
 def _run(argv: list[str], timeout: float = 20):
-    return subprocess.run(
+    return subprocess.run(  # nosemgrep - fixed distrobox checks
         argv, capture_output=True, text=True, timeout=timeout, check=False
     )
 

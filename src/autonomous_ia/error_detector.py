@@ -2,6 +2,8 @@
 import asyncio
 import contextlib
 import re
+import tempfile
+from pathlib import Path
 
 from playwright.async_api import Page
 
@@ -110,17 +112,16 @@ class ErrorDetector:
     async def _ocr_text(self, screenshot_path: str) -> str:
         """Read screenshot text. Fall back to tesseract on low confidence."""
         if self.use_ensemble:
-            try:
+            with contextlib.suppress(Exception):
                 result = await run_ocr_ensemble_async(screenshot_path)
                 if result.confidence >= 0.3:
                     return result.text
-            except Exception:  # noqa: BLE001, S110 - try the tesseract fallback
-                pass
         return await self._run_tesseract(screenshot_path)
 
     async def _check_ocr(self) -> list[dict]:
         """OCR error detection on a fresh screenshot using ensemble."""
-        screenshot_path = '/tmp/error_check.png'
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+            screenshot_path = handle.name
         try:
             await self.page.screenshot(path=screenshot_path, full_page=True)
             text = await self._ocr_text(screenshot_path)
@@ -129,6 +130,8 @@ class ErrorDetector:
                 'source': 'ocr', 'text': f'OCR unavailable: {redact(str(exc))}',
                 'match': '', 'context': '', 'category': 'runtime',
             }]
+        finally:
+            Path(screenshot_path).unlink(missing_ok=True)
         return [
             {
                 'source': 'ocr', 'pattern': pattern.pattern,
@@ -159,7 +162,7 @@ class ErrorDetector:
         ]
 
     async def _run_tesseract(self, screenshot_path: str) -> str:
-        proc = await asyncio.create_subprocess_exec(
+        proc = await asyncio.create_subprocess_exec(  # nosemgrep
             self.tesseract_cmd, screenshot_path, '-', '-l', 'eng+fra',
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

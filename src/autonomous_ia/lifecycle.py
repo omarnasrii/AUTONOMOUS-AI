@@ -1,6 +1,7 @@
 """Open and close the app for a plan, using cheatsheet configuration."""
 from __future__ import annotations
 
+import contextlib
 import shutil
 import time
 
@@ -111,11 +112,9 @@ def preflight_window_titles(configs: dict[str, dict]) -> str | None:
 def app_is_open(config: dict) -> bool:
     port = config.get("cdp_port")
     if port:
-        try:
+        with contextlib.suppress(Exception):
             if cdp._version(int(port)) is not None:
                 return True
-        except Exception:  # noqa: BLE001, S110 - a bad port is not an open app
-            pass
     name = app_name(config)
     return bool(name and atspi.available() and atspi.find_window(name) is not None)
 

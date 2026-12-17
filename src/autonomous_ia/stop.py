@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import signal
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,8 @@ from .errors import StopError
 
 
 def default_stop_file() -> Path:
-    return Path(os.environ.get("AUTONOMOUS_IA_STOP_FILE", "/tmp/autonomous-ia.stop"))
+    raw = os.environ.get("AUTONOMOUS_IA_STOP_FILE")
+    return Path(raw) if raw else Path(tempfile.gettempdir()) / "autonomous-ia.stop"
 
 
 class StopGuard:

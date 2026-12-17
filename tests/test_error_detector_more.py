@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 from autonomous_ia import error_detector
 
@@ -88,7 +89,11 @@ def test_check_ocr_returns_matches_and_errors(tmp_path, monkeypatch):
     detector = error_detector.ErrorDetector(page)
     errors = asyncio.run(detector._check_ocr())
     assert errors and all(e["source"] == "ocr" for e in errors)
-    assert page.shots == [("/tmp/error_check.png", True)]
+    assert len(page.shots) == 1
+    shot_path, full_page = page.shots[0]
+    assert shot_path.endswith(".png")
+    assert not Path(shot_path).exists()
+    assert full_page is True
 
     async def fail(self, path):
         raise RuntimeError("no OCR")

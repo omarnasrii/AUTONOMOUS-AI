@@ -72,7 +72,7 @@ def test_main_parses_auto_and_positional(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(
         screenshot, "shot",
-        lambda name, mode, app_name, out_dir, validate, max_retries, cdp_port, force, strict, caption, baseline=None, roi=None, expected_text=None, mask_regions=None: seen.update(
+        lambda name, mode, app_name, out_dir, validate, max_retries, cdp_port, force, strict, caption, visual=None: seen.update(
             name=name, mode=mode, app_name=app_name, out_dir=out_dir),
     )
     screenshot.main(["--auto", "konsole", "fig9", "--dir", str(tmp_path)])
@@ -84,7 +84,7 @@ def test_main_defaults_to_interactive(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(
         screenshot, "shot",
-        lambda name, mode, app_name, out_dir, validate, max_retries, cdp_port, force, strict, caption, baseline=None, roi=None, expected_text=None, mask_regions=None: seen.update(mode=mode),
+        lambda name, mode, app_name, out_dir, validate, max_retries, cdp_port, force, strict, caption, visual=None: seen.update(mode=mode),
     )
     screenshot.main([])
     assert seen["mode"] == "interactive"
@@ -99,7 +99,7 @@ def test_main_uses_config_figures_dir(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(
         screenshot, "shot",
-        lambda name, mode, app_name, out_dir, validate, max_retries, cdp_port, force, strict, caption, baseline=None, roi=None, expected_text=None, mask_regions=None: seen.update(out_dir=out_dir),
+        lambda name, mode, app_name, out_dir, validate, max_retries, cdp_port, force, strict, caption, visual=None: seen.update(out_dir=out_dir),
     )
     screenshot.main([])
     assert seen["out_dir"] == "shots"
@@ -270,11 +270,34 @@ def test_shot_passes_mask_regions_to_visual_regression(tmp_path, monkeypatch):
     monkeypatch.setattr(screenshot.verifier, "verify", fake_verify)
     screenshot.shot(
         "masked", "full", out_dir=tmp_path, validate=True, max_retries=1,
-        cdp_port=None, force=True, baseline="base",
-        mask_regions=[(1, 2, 3, 4)],
+        cdp_port=None, force=True,
+        visual=screenshot.VisualChecks(
+            baseline="base", mask_regions=[(1, 2, 3, 4)]
+        ),
     )
     value = seen["assertions"][1]["value"]
     assert value["mask_regions"] == [[1, 2, 3, 4]]
+
+
+def test_shot_passes_roi_text_to_the_ocr_check(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_verify(path, assertions, **kwargs):
+        seen["assertions"] = assertions
+        return _verdict("pass")
+
+    monkeypatch.setattr(screenshot, "run", _write_png)
+    monkeypatch.setattr(screenshot.verifier, "verify", fake_verify)
+    screenshot.shot(
+        "roi", "full", out_dir=tmp_path, validate=True, max_retries=1,
+        force=True,
+        visual=screenshot.VisualChecks(
+            roi=(1, 2, 30, 40), expected_text="RESULTAT OK"
+        ),
+    )
+    assert seen["assertions"][1]["value"] == {
+        "roi": [1, 2, 30, 40], "expected": "RESULTAT OK"
+    }
 
 
 def test_shot_captures_until_two_frames_match(tmp_path, monkeypatch):

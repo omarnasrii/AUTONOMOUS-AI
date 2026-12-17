@@ -6,6 +6,7 @@ canvas comes from a screenshot.
 """
 from __future__ import annotations
 
+import contextlib
 import time
 from typing import Any, ClassVar
 
@@ -38,6 +39,34 @@ def _children(accessible, depth: int):
         yield child, depth
 
 
+def _role(node) -> str | None:
+    try:
+        return node.getRoleName()
+    except Exception:  # noqa: BLE001 - a broken node is skipped
+        return None
+
+
+def _extents(node):
+    try:
+        return node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
+    except Exception:  # noqa: BLE001 - a broken node is skipped
+        return None
+
+
+def _child_count(node) -> int | None:
+    try:
+        return node.childCount
+    except Exception:  # noqa: BLE001 - a broken node is skipped
+        return None
+
+
+def _child_at(node, index: int):
+    try:
+        return node[index]
+    except Exception:  # noqa: BLE001 - a broken node is skipped
+        return None
+
+
 def list_windows(min_width: int = 100) -> list[dict]:
     """Return open top-level windows as {app, title}."""
     if pyatspi is None:
@@ -50,18 +79,12 @@ def list_windows(min_width: int = 100) -> list[dict]:
     for app in desktop:
         app_label = app.name or ""
         for child in app:
-            try:
-                role = child.getRoleName()
-            except Exception:  # noqa: BLE001, S112 - a broken node is skipped
+            if _role(child) not in ROLES:
                 continue
-            if role not in ROLES:
+            extents = _extents(child)
+            if extents is None:
                 continue
-            try:
-                _, _, width, height = child.queryComponent().getExtents(
-                    pyatspi.DESKTOP_COORDS
-                )
-            except Exception:  # noqa: BLE001, S112 - a broken node is skipped
-                continue
+            _, _, width, height = extents
             if width < min_width or height < min_width:
                 continue
             windows.append({"app": app_label, "title": child.name or ""})
@@ -78,14 +101,12 @@ def find_window(app_name: str, min_width: int = 100):
         if needle not in (app.name or "").casefold():
             continue
         for child in app:
-            if child.getRoleName() not in ROLES:
+            if _role(child) not in ROLES:
                 continue
-            try:
-                x, y, width, height = child.queryComponent().getExtents(
-                    pyatspi.DESKTOP_COORDS
-                )
-            except Exception:  # noqa: BLE001, S112 - a broken node is skipped
+            extents = _extents(child)
+            if extents is None:
                 continue
+            x, y, width, height = extents
             if width >= min_width and height >= min_width:
                 return child, int(x), int(y), int(width), int(height)
     return None
@@ -130,26 +151,20 @@ def iter_nodes(node, max_depth: int = 12):
         yield current
         if level >= max_depth:
             continue
-        try:
-            count = current.childCount
-        except Exception:  # noqa: BLE001, S112 - a broken node is skipped
+        count = _child_count(current)
+        if count is None:
             continue
         for index in range(count - 1, -1, -1):
-            try:
-                child = current[index]
-            except Exception:  # noqa: BLE001, S112 - a broken node is skipped
-                continue
-            stack.append((child, level + 1))
+            child = _child_at(current, index)
+            if child is not None:
+                stack.append((child, level + 1))
 
 
 def find_button(accessible, allowed: set[str], max_depth: int = 12):
     """Return the first button node whose name is in ``allowed``."""
     for node in iter_nodes(accessible, max_depth):
-        try:
-            role = node.getRoleName().casefold()
-        except Exception:  # noqa: BLE001, S112 - a broken node is skipped
-            continue
-        if "button" not in role:
+        role = _role(node)
+        if role is None or "button" not in role.casefold():
             continue
         name = (node.name or "").strip().casefold()
         if name in allowed:
@@ -160,11 +175,8 @@ def find_button(accessible, allowed: set[str], max_depth: int = 12):
 def find_dialog_button(accessible, allowed: set[str], max_depth: int = 12):
     """Return a button inside a dialog or alert node, never a plain window button."""
     for node in iter_nodes(accessible, max_depth):
-        try:
-            role = node.getRoleName().casefold()
-        except Exception:  # noqa: BLE001, S112 - a broken node is skipped
-            continue
-        if role not in DIALOG_ROLES:
+        role = _role(node)
+        if role is None or role.casefold() not in DIALOG_ROLES:
             continue
         button = find_button(node, allowed, max_depth)
         if button is not None:
@@ -188,6 +200,13 @@ def find_app_dialog_button(app_name: str, allowed: set[str]):
     return None
 
 
+def _action_name(action, index: int) -> str | None:
+    try:
+        return action.getName(index)
+    except Exception:  # noqa: BLE001 - a broken action name is skipped
+        return None
+
+
 def _action_names(node) -> list[str]:
     try:
         action = node.queryAction()
@@ -195,10 +214,9 @@ def _action_names(node) -> list[str]:
         return []
     names = []
     for index in range(action.nActions):
-        try:
-            names.append(action.getName(index))
-        except Exception:  # noqa: BLE001, S112 - a broken action is skipped
-            continue
+        name = _action_name(action, index)
+        if name is not None:
+            names.append(name)
     return names
 
 
@@ -226,10 +244,8 @@ def _text_of(node) -> str | None:
 def _set_text(node, text: str) -> str:
     """Write text through AT-SPI and read it back. Return the method used."""
     editable = node.queryEditableText()
-    try:
+    with contextlib.suppress(Exception):
         editable.setTextContents(text)
-    except Exception:  # noqa: BLE001, S110 - try the insert path below
-        pass
     if _text_of(node) == text:
         return "set_text_contents"
     current = _text_of(node) or ""
@@ -243,20 +259,26 @@ def _set_text(node, text: str) -> str:
     raise BackendError("AT-SPI type read-back does not match")
 
 
+def _is_focused(node) -> bool:
+    try:
+        return bool(node.getState().contains(pyatspi.STATE_FOCUSED))
+    except Exception:  # noqa: BLE001 - a broken node is skipped
+        return False
+
+
+def _has_editable_text(node) -> bool:
+    try:
+        node.queryEditableText()
+    except Exception:  # noqa: BLE001 - not an editable node
+        return False
+    return True
+
+
 def find_focused_editable(window):
     """Return the focused node when it accepts editable text."""
     for node in iter_nodes(window):
-        try:
-            focused = node.getState().contains(pyatspi.STATE_FOCUSED)
-        except Exception:  # noqa: BLE001, S112 - a broken node is skipped
-            continue
-        if not focused:
-            continue
-        try:
-            node.queryEditableText()
-        except Exception:  # noqa: BLE001, S112 - not an editable node
-            continue
-        return node
+        if _is_focused(node) and _has_editable_text(node):
+            return node
     return None
 
 

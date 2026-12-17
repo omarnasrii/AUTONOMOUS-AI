@@ -32,7 +32,7 @@ def _wait_for(predicate, timeout_s=10, step=0.2):
 @pytest.mark.skipif(not atspi.available(), reason="pyatspi is not installed")
 def test_click_changes_the_label_and_capture_passes(tmp_path):
     env = dict(os.environ, NO_AT_BRIDGE="0", GTK_A11Y="1")
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # nosemgrep - local test fixture
         [sys.executable, str(APP)], env=env, start_new_session=True,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )

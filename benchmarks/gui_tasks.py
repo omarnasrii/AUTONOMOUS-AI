@@ -53,8 +53,11 @@ def _wait_for(predicate, timeout_s: float = 15.0, step: float = 0.25):
 
 
 def _cdp_ready(port: int) -> bool:
+    if not 0 < port < 65536:
+        return False
     try:
-        with urllib.request.urlopen(
+        # Localhost only, with a numeric port.
+        with urllib.request.urlopen(  # nosec B310  # nosemgrep
             f"http://127.0.0.1:{port}/json/version", timeout=1
         ) as response:
             return bool(json.load(response).get("Browser"))
@@ -98,7 +101,7 @@ def run_chromium_cdp(work_dir: Path) -> dict:
         "<p id='out'>Start</p>"
     )
     url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # nosemgrep - Chromium path from the local cache
         [
             str(chrome), "--headless=new", "--no-sandbox", "--disable-gpu",
             f"--remote-debugging-port={port}",
@@ -185,7 +188,7 @@ def run_gtk_atspi(work_dir: Path) -> dict:
             "GTK_A11Y": "1",
         }
     )
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # nosemgrep - local test fixture
         [sys.executable, str(app)],
         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True,
@@ -263,7 +266,7 @@ def run_mysql_workbench_cdp(work_dir: Path) -> dict:
             "NO_AT_BRIDGE": "0",
         }
     )
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # nosemgrep - local workbench with CDP port
         ["mysql-workbench", f"--remote-debugging-port={port}"],
         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True,

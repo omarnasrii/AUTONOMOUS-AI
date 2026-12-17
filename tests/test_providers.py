@@ -63,6 +63,16 @@ def test_chat_sends_a_plain_string_without_an_image(monkeypatch):
     assert seen["body"]["messages"][0]["content"] == "hello"
 
 
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "x/v1", "ftp://host/v1"])
+def test_chat_rejects_a_non_http_url(monkeypatch, url):
+    def no_call(*args, **kwargs):
+        raise AssertionError("urlopen must not run for a rejected URL")
+
+    monkeypatch.setattr(providers.urllib.request, "urlopen", no_call)
+    with pytest.raises(RuntimeError, match="http:// or https://"):
+        providers.chat(providers.Config(url, "k", "m"), "hi")
+
+
 def test_chat_redacts_the_key_from_an_error(monkeypatch):
     monkeypatch.setenv("VISION_API_KEY", "super-secret-key-xyz")
 

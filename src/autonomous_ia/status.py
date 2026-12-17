@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -19,7 +20,7 @@ _UNSET = object()
 
 def state_dir() -> Path:
     raw = os.environ.get("AUTONOMOUS_IA_STATE_DIR")
-    path = Path(raw) if raw else Path("/tmp/autonomous-ia")
+    path = Path(raw) if raw else Path(tempfile.gettempdir()) / "autonomous-ia"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -150,11 +151,9 @@ def overlay_pid() -> int | None:
 def overlay_available() -> bool:
     # Python 3.15 lazy imports: import PySide6 before any lazy executor is
     # resolved, then asyncio's run_in_executor sees a lazy_import proxy.
-    try:
+    with contextlib.suppress(Exception):
         import concurrent.futures
         _ = concurrent.futures.ThreadPoolExecutor
-    except Exception:  # noqa: BLE001, S110 - a missing stdlib piece changes nothing
-        pass
     try:
         import PySide6  # noqa: F401
     except Exception:  # noqa: BLE001 - an optional GUI dependency
@@ -174,7 +173,7 @@ def ensure_overlay() -> bool:
     if overlay_pid() is not None:
         return True
     try:
-        proc = subprocess.Popen(
+        proc = subprocess.Popen(  # nosemgrep - launches this package's overlay module
             [sys.executable, "-m", "autonomous_ia.overlay"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,

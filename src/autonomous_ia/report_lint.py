@@ -38,7 +38,7 @@ CONTEXT_TERMS = (
 # Paths and addresses that are machine specific.
 MACHINE_PATTERNS = (
     (r"/home/", "absolute home path"),
-    (r"/tmp/", "temporary path"),
+    (r"/tmp/", "temporary path"),  # nosec B108 - pattern text, not a path
     (r"localhost:\d+", "local address and port"),
     (r"\bwayland\b", "display server name"),
     (r"\bx11\b", "display server name"),

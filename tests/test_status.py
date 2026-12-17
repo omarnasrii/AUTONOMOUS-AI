@@ -83,7 +83,9 @@ def test_finish_on_exit_marks_an_active_run_as_error(tmp_path):
         "status.update('working', 'Doing a thing')\n"
         "status.finish_on_exit('The test stopped before it finished')\n"
     )
-    subprocess.run([sys.executable, "-c", script], env=env, check=True)
+    subprocess.run(  # nosemgrep - local subprocess for the status test
+        [sys.executable, "-c", script], env=env, check=True
+    )
     doc = json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))
     assert doc["state"] == "error"
     assert "stopped" in doc["phrase"]

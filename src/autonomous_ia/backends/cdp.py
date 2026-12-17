@@ -7,6 +7,7 @@ backend disconnects without closing the user's app.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import time
@@ -36,8 +37,11 @@ SNAPSHOT_SCRIPT = """() => {
 
 
 def _version(port: int) -> dict | None:
+    if not 0 < port < 65536:
+        return None
     try:
-        with urllib.request.urlopen(
+        # Localhost only, with a numeric port.
+        with urllib.request.urlopen(  # nosec B310  # nosemgrep
             f"http://127.0.0.1:{port}/json/version", timeout=1.5
         ) as response:
             return json.load(response)
@@ -85,11 +89,9 @@ class CdpBackend:
 
     def _ensure_page(self):
         if self._page is not None:
-            try:
+            with contextlib.suppress(Exception):
                 if not self._page.is_closed():
                     return self._page
-            except Exception:  # noqa: BLE001, S110 - a dropped connection reconnects
-                pass
         self._disconnect()
         try:
             self._page = self._connect()
@@ -103,10 +105,8 @@ class CdpBackend:
         self._browser = None
         playwright, self._playwright = self._playwright, None
         if playwright is not None:
-            try:
+            with contextlib.suppress(Exception):
                 playwright.stop()
-            except Exception:  # noqa: BLE001, S110 - disconnect must not fail
-                pass
 
     def _window_digest(self) -> str:
         try:

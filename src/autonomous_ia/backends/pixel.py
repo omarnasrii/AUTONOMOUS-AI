@@ -66,11 +66,11 @@ def _run_kwin(script: str) -> bool:
         handle.write(script)
         path = handle.name
     try:
-        loaded = subprocess.run(
+        loaded = subprocess.run(  # nosemgrep - fixed KWin D-Bus arguments
             [*KWIN, "--method", "org.kde.kwin.Scripting.loadScript", path],
             capture_output=True, text=True, timeout=10, check=False,
         )
-        started = subprocess.run(
+        started = subprocess.run(  # nosemgrep - fixed KWin D-Bus arguments
             [*KWIN, "--method", "org.kde.kwin.Scripting.start"],
             capture_output=True, text=True, timeout=10, check=False,
         )
@@ -82,7 +82,7 @@ def _run_kwin(script: str) -> bool:
 def capture_active(path: str) -> None:
     status.ensure_phrase("Taking a screenshot")
     with status.hide_for_capture():
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosemgrep - fixed spectacle arguments
             ["spectacle", "-a", "-b", "-n", "-o", path],
             capture_output=True, text=True, timeout=30, check=False,
         )
@@ -109,7 +109,7 @@ def type_text(text: str) -> None:
     status.ensure_phrase("Typing the text")
     if shutil.which("ydotool") is None:
         raise ToolError("ydotool: command not found")
-    proc = subprocess.run(
+    proc = subprocess.run(  # nosemgrep - fixed ydotool arguments
         ["ydotool", "type", text], capture_output=True, text=True,
         timeout=30, check=False,
     )
@@ -129,7 +129,9 @@ def press_key(keys: str) -> None:
     argv = ["ydotool", "key"]
     argv.extend(f"{code}:1" for code in codes)
     argv.extend(f"{code}:0" for code in reversed(codes))
-    proc = subprocess.run(argv, capture_output=True, text=True, timeout=10, check=False)
+    proc = subprocess.run(  # nosemgrep - fixed ydotool arguments
+        argv, capture_output=True, text=True, timeout=10, check=False
+    )
     if proc.returncode != 0:
         raise BackendError(f"ydotool key failed: {proc.stderr.strip()[:200]}")
 
@@ -234,7 +236,7 @@ class PixelBackend:
 
 
 def _ydotool_active() -> bool:
-    proc = subprocess.run(
+    proc = subprocess.run(  # nosemgrep - fixed systemctl arguments
         ["systemctl", "--user", "is-active", "--quiet", "ydotool"],
         capture_output=True, check=False,
     )

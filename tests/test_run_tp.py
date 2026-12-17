@@ -185,10 +185,10 @@ def test_capture_script_closes_apps_on_exit():
     assert "kill -TERM" in script
 
 
-def test_capture_script_quotes_data_values():
+def test_capture_script_quotes_data_values(tmp_path):
     import shlex
 
-    evil = "/tmp/a b; $(touch /tmp/pwned).pkt"
+    evil = f"{tmp_path}/a b; $(touch {tmp_path}/pwned).pkt"
     script = run_tp.generate_capture_sh(
         [{"app": "packet-tracer", "action": "open", "file": evil}], False, 3
     )
@@ -286,7 +286,7 @@ def test_capture_script_closes_the_app_when_a_step_fails(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     script.chmod(0o755)
-    proc = subprocess.run(
+    proc = subprocess.run(  # nosemgrep - runs the generated test script
         [str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=30, check=False
     )
     assert proc.returncode != 0

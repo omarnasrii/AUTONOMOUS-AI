@@ -5,6 +5,7 @@ Cleanup runs in ``finally`` and stops only the apps that this session started.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -165,24 +166,20 @@ class Session:
             raise BackendError("run needs a command")
         cwd = Path(self.out_dir).resolve().parent if self.out_dir else Path.cwd()
         timeout = action.timeout_s or 300.0
-        proc = subprocess.Popen(
-            cmd, shell=True, cwd=str(cwd), start_new_session=True,
+        proc = subprocess.Popen(  # nosemgrep - plan run steps are shell commands
+            cmd, shell=True, cwd=str(cwd), start_new_session=True,  # nosec B602
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         try:
             out, err = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
-            try:
+            with contextlib.suppress(OSError):
                 os.killpg(proc.pid, signal.SIGTERM)
-            except OSError:
-                pass
             try:
                 out, err = proc.communicate(timeout=2)
             except subprocess.TimeoutExpired:
-                try:
+                with contextlib.suppress(OSError):
                     os.killpg(proc.pid, signal.SIGKILL)
-                except OSError:
-                    pass
                 out, err = proc.communicate()
             raise BackendError(f"command timed out after {timeout:.0f}s") from None
         if proc.returncode != 0:
@@ -201,15 +198,11 @@ class Session:
                 if id(backend) in seen:
                     continue
                 seen.add(id(backend))
-                try:
+                with contextlib.suppress(Exception):
                     backend.close()
-                except Exception:  # noqa: BLE001, S110 - cleanup must reach every backend
-                    pass
         for launcher, record in reversed(self.owned):
-            try:
+            with contextlib.suppress(Exception):
                 launcher.cleanup(record)
-            except Exception:  # noqa: BLE001, S110 - cleanup must reach every launcher
-                pass
             if record.pid and is_alive(record.pid):
                 self.orphans.append(record.pid)
         self.owned.clear()

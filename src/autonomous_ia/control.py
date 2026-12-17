@@ -5,6 +5,7 @@ Usage:
     control.goto(45, 325)   # move pointer to (x, y)
     control.click()
 """
+import contextlib
 import os
 import shutil
 import subprocess
@@ -73,11 +74,9 @@ def goto(tx, ty, tol=8):
     status.ensure_phrase("Moving the pointer")
     if shutil.which("wdotool"):
         # shortcut: the wdotool absolute-move path is not verified on this desktop; test before relying on it
-        try:
+        with contextlib.suppress(Exception):
             run(['wdotool', 'mousemove', str(round(tx)), str(round(ty))])
             return (tx, ty), True
-        except Exception:  # noqa: BLE001, S110 - fall back to the ydotool path
-            pass
     for _ in range(2):
         move(-10000, -10000)
     move(tx, ty)
@@ -105,13 +104,14 @@ def main(argv=None):
 
 def check_ydotoold():
     """Warn when the ydotoold user service is not active."""
-    try:
+    systemctl = shutil.which("systemctl")
+    if systemctl is None:
+        active = False
+    else:
         active = subprocess.run(
-            ["systemctl", "--user", "is-active", "--quiet", "ydotool"],
+            [systemctl, "--user", "is-active", "--quiet", "ydotool"],
             check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         ).returncode == 0
-    except FileNotFoundError:
-        active = False
     if not active:
         print("warning: ydotoold is not active. Run: "
               "systemctl --user enable --now ydotool", file=sys.stderr)

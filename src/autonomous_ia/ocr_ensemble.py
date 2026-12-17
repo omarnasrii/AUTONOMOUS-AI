@@ -10,10 +10,12 @@ default page segmentation so UI buttons on separate lines stay readable.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -70,8 +72,7 @@ class TesseractEngine(OCREngine):
         if shutil.which(self.tesseract_cmd) is None:
             return False
         try:
-            import subprocess
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosemgrep - fixed argument list
                 [self.tesseract_cmd, "--list-langs"],
                 capture_output=True, text=True, timeout=10, check=False
             )
@@ -81,9 +82,8 @@ class TesseractEngine(OCREngine):
             return False
 
     def run(self, image_path: str) -> OCRResult:
-        import subprocess
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosemgrep - fixed argument list built here
                 [self.tesseract_cmd, image_path, "stdout", "-l", "eng+fra", "tsv"],
                 capture_output=True, timeout=30, check=False
             )
@@ -175,7 +175,7 @@ class OCREnsemble:
         path = self._cache_path(image_hash)
         if not path:
             return
-        try:
+        with contextlib.suppress(Exception):
             data = {
                 "text": result.text,
                 "confidence": result.confidence,
@@ -192,8 +192,6 @@ class OCREnsemble:
                 "regions": result.regions,
             }
             path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        except Exception:  # noqa: BLE001, S110 - a failed cache write is ignored
-            pass
 
     def _preprocess_image(self, image_path: str) -> Image.Image:
         """Keep thin glyphs intact with contrast only."""

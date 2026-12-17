@@ -97,7 +97,7 @@ def run_script(script, cwd, timeout_s: float = 300):
     """
     log = []
     timed_out = False
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # nosemgrep - runs the generated capture script
         [str(script)],
         cwd=cwd,
         stdout=subprocess.PIPE,
@@ -122,9 +122,13 @@ def run_script(script, cwd, timeout_s: float = 300):
     timer = threading.Timer(timeout_s, kill)
     timer.daemon = True
     timer.start()
-    assert proc.stdout is not None
+    stdout = proc.stdout
+    if stdout is None:
+        timer.cancel()
+        proc.kill()
+        raise RuntimeError("capture script has no stdout pipe")
     try:
-        for line in proc.stdout:
+        for line in stdout:
             line = line.rstrip("\n")
             log.append(line)
             print(line, flush=True)

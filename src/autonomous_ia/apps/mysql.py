@@ -52,7 +52,7 @@ class MySqlConnection:
     def query(self, sql: str, timeout: float = 20) -> list[list[str]]:
         """Run a query. Return rows as lists of strings. Raise on failure."""
         env = dict(os.environ, MYSQL_PWD=self.password)
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosemgrep - fixed mysql argument list
             self.command(sql), capture_output=True, text=True,
             env=env, timeout=timeout, check=False,
         )

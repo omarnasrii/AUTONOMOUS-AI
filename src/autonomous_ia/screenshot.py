@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -228,10 +229,10 @@ def _recompress(path: Path) -> None:
     if magick.endswith("magick"):
         cmd.append("mogrify")
     cmd += ["-strip", "-define", "png:compression-level=9", str(path)]
-    try:
-        subprocess.run(cmd, capture_output=True, timeout=60, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        subprocess.run(  # nosemgrep - ImageMagick from PATH with fixed arguments
+            cmd, capture_output=True, timeout=60, check=False
+        )
 
 
 def write_evidence(
@@ -345,6 +346,16 @@ async def validate_and_fix_cdp(
 
 # --- Main shot function with validation loop ---
 
+@dataclass
+class VisualChecks:
+    """Optional assertions for the visual validation step."""
+
+    baseline: str | None = None
+    roi: tuple[int, int, int, int] | None = None
+    expected_text: str | None = None
+    mask_regions: list[tuple[int, int, int, int]] | None = None
+
+
 def shot(
     name: str | None,
     mode: str,
@@ -356,15 +367,13 @@ def shot(
     force: bool = False,
     strict: bool = True,
     caption: str | None = None,
-    baseline: str | None = None,
-    roi: tuple[int, int, int, int] | None = None,
-    expected_text: str | None = None,
-    mask_regions: list[tuple[int, int, int, int]] | None = None,
+    visual: VisualChecks | None = None,
 ) -> Path:
     """Capture a screenshot with optional validation and auto-fix retry loop.
 
     strict mode raises when validation fails. Use strict=False only outside reports.
     """
+    visual = visual or VisualChecks()
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     name = name or f"fig-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -412,13 +421,18 @@ def shot(
 
         # Build assertions list
         assertions: list[dict[str, Any]] = [{"kind": "no_error_phrase"}]
-        if baseline:
-            regression: dict[str, Any] = {"baseline": baseline}
-            if mask_regions:
-                regression["mask_regions"] = [list(region) for region in mask_regions]
+        if visual.baseline:
+            regression: dict[str, Any] = {"baseline": visual.baseline}
+            if visual.mask_regions:
+                regression["mask_regions"] = [
+                    list(region) for region in visual.mask_regions
+                ]
             assertions.append({"kind": "visual_regression", "value": regression})
-        if roi:
-            assertions.append({"kind": "roi_ocr", "value": {"roi": list(roi), "expected": expected_text}})
+        if visual.roi:
+            assertions.append({
+                "kind": "roi_ocr",
+                "value": {"roi": list(visual.roi), "expected": visual.expected_text},
+            })
 
         # Run deterministic checks
         verdict = verifier.verify(out, assertions)
@@ -555,10 +569,12 @@ def main(argv=None):
                 force=args.force,
                 strict=not args.best_effort,
                 caption=args.caption,
-                baseline=args.baseline,
-                roi=roi,
-                expected_text=args.expected_text,
-                mask_regions=masks,
+                visual=VisualChecks(
+                    baseline=args.baseline,
+                    roi=roi,
+                    expected_text=args.expected_text,
+                    mask_regions=masks,
+                ),
             )
     except RuntimeError as exc:
         sys.exit(str(exc))

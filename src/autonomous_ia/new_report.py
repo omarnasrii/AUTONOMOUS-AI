@@ -40,20 +40,31 @@ def slugify(title):
 
 def _open_editor(*paths):
     editor = Config.load().editor
-    if editor and shutil.which(editor):
-        subprocess.run([editor, *paths], check=False)
-    elif shutil.which("flatpak") and subprocess.run(
-        ["flatpak", "info", "com.visualstudio.code"],
+    editor_path = shutil.which(editor) if editor else None
+    if editor_path:
+        subprocess.run(  # nosemgrep - editor from the user config
+            [editor_path, *paths], check=False
+        )
+        return
+    flatpak = shutil.which("flatpak")
+    if flatpak and subprocess.run(  # nosemgrep - fixed flatpak arguments
+        [flatpak, "info", "com.visualstudio.code"],
         check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     ).returncode == 0:
-        subprocess.Popen(
-            ["flatpak", "run", "com.visualstudio.code", *paths],
+        subprocess.Popen(  # nosemgrep - fixed flatpak arguments
+            [flatpak, "run", "com.visualstudio.code", *paths],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-    else:
-        for path in paths:
-            subprocess.run(["xdg-open", path], check=False, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL)
+        return
+    opener = shutil.which("xdg-open")
+    if opener is None:
+        print("xdg-open not found. Open the files manually.", file=sys.stderr)
+        return
+    for path in paths:
+        subprocess.run(  # nosemgrep - fixed desktop opener
+            [opener, path], check=False, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
 
 def main(argv=None):

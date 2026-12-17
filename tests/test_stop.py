@@ -9,9 +9,18 @@ from autonomous_ia.errors import StopError
 from autonomous_ia.session import Session
 from autonomous_ia.stop import (
     StopGuard,
+    default_stop_file,
     install_signal_handlers,
     restore_signal_handlers,
 )
+
+
+def test_default_stop_file_uses_the_temp_dir(monkeypatch, tmp_path):
+    monkeypatch.delenv("AUTONOMOUS_IA_STOP_FILE", raising=False)
+    assert default_stop_file().name == "autonomous-ia.stop"
+    custom = tmp_path / "STOP"
+    monkeypatch.setenv("AUTONOMOUS_IA_STOP_FILE", str(custom))
+    assert default_stop_file() == custom
 
 
 def test_stop_file_stops_the_next_action(tmp_path):

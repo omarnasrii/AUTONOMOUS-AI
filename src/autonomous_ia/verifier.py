@@ -6,6 +6,7 @@ silent pass.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import shutil
@@ -38,7 +39,7 @@ def ocr_problem(tesseract_cmd: str = "tesseract") -> str | None:
     if shutil.which(tesseract_cmd) is None:
         return f"{tesseract_cmd} not found. Install tesseract."
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosemgrep - tesseract runs with a fixed argument list
             [tesseract_cmd, "--list-langs"],
             capture_output=True,
             text=True,
@@ -90,7 +91,7 @@ def _ocr_text_cache_path(
 
 def _ocr_text_uncached(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
     # Try ensemble first
-    try:
+    with contextlib.suppress(Exception):
         ensemble = _get_ensemble()
         if ensemble.available_engines:
             result = ensemble.run(str(path))
@@ -102,8 +103,6 @@ def _ocr_text_uncached(path: str | Path, tesseract_cmd: str = "tesseract") -> st
                     if extra and extra.casefold() not in text.casefold():
                         text = text + "\n" + extra
                 return text
-    except Exception:  # noqa: BLE001, S110 - fall back to tesseract
-        pass
     # Fallback to tesseract
     problem = ocr_problem(tesseract_cmd)
     if problem:

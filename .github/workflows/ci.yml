@@ -60,7 +60,7 @@ jobs:
     permissions:
       contents: read
       pages: write
-      id-token: write
+      id-token: write  # nosemgrep - permission flag for deploy-pages, not a token
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

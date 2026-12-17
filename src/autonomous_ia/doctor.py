@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from . import status
@@ -34,29 +35,21 @@ def _service_active(unit: str) -> bool:
         return False
 
 
-def doctor(plan_path: str | None = None) -> dict:
-    checks = []
-
-    def add(name, ok, detail, *, required=True, fix=""):
-        checks.append({
-            "name": name,
-            "ok": bool(ok),
-            "required": required,
-            "detail": detail,
-            "fix": fix,
-        })
-
+def _check_desktop(add):
     session = os.environ.get("XDG_SESSION_TYPE", "")
     wayland = bool(os.environ.get("WAYLAND_DISPLAY")) or session == "wayland"
-    add("wayland", wayland, f"session={session or 'unknown'}, display={os.environ.get('WAYLAND_DISPLAY', 'unset')}",
+    add("wayland", wayland,
+        f"session={session or 'unknown'}, display={os.environ.get('WAYLAND_DISPLAY', 'unset')}",
         fix="Log into a KDE Plasma Wayland session.")
 
     tools = ["ydotool", "spectacle", "gdbus"]
     missing = [tool for tool in tools if not _has(tool)]
-    add("desktop_tools", not missing, "ok" if not missing else "missing: " + ", ".join(missing),
+    add("desktop_tools", not missing,
+        "ok" if not missing else "missing: " + ", ".join(missing),
         fix="sudo dnf install ydotool spectacle gdbus")
-    add("ydotoold", _service_active("ydotool"),
-        "ydotool user service is active" if _service_active("ydotool") else "ydotool user service is not active",
+    active = _service_active("ydotool")
+    add("ydotoold", active,
+        "ydotool user service is active" if active else "ydotool user service is not active",
         fix="systemctl --user enable --now ydotool")
 
     a11y_env = os.environ.get("QT_LINUX_ACCESSIBILITY_ALWAYS_ON") == "1"
@@ -70,6 +63,8 @@ def doctor(plan_path: str | None = None) -> dict:
         required=False,
         fix="sudo dnf install python3-pyatspi")
 
+
+def _check_report_tools(add):
     report_missing = [
         name for name, ok in (
             ("pandoc", _has("pandoc")),
@@ -77,7 +72,8 @@ def doctor(plan_path: str | None = None) -> dict:
             ("weasyprint", _module("weasyprint")),
         ) if not ok
     ]
-    add("report_tools", not report_missing, "ok" if not report_missing else "missing: " + ", ".join(report_missing),
+    add("report_tools", not report_missing,
+        "ok" if not report_missing else "missing: " + ", ".join(report_missing),
         fix="sudo dnf install pandoc ImageMagick; pip install weasyprint")
 
     tesseract_ok = False
@@ -93,6 +89,8 @@ def doctor(plan_path: str | None = None) -> dict:
     add("ocr", tesseract_ok, ocr_detail, required=False,
         fix="sudo dnf install tesseract tesseract-langpack-fra")
 
+
+def _check_overlay(add):
     overlay_ok = status.overlay_available()
     add("overlay", overlay_ok,
         "PySide6 and org.kde.layershell are available" if overlay_ok else
@@ -108,14 +106,16 @@ def doctor(plan_path: str | None = None) -> dict:
         required=False,
         fix="Put logo-ensam.png in src/autonomous_ia/templates/.")
 
-    path = cheatsheet_path()
-    apps = load_cheatsheet()
-    windows: list[dict] = []
+
+def _list_windows():
     try:
         from .backends import atspi
-        windows = atspi.list_windows()
+        return atspi.list_windows()
     except Exception:  # noqa: BLE001 - no accessibility bus means no visible windows
-        windows = []
+        return []
+
+
+def _check_apps(add, apps, windows):
     summaries: list[dict] = []
     for name, config in sorted(apps.items()):
         if not isinstance(config, dict):
@@ -139,6 +139,8 @@ def doctor(plan_path: str | None = None) -> dict:
                 missing.append(problem)
         summary["missing"] = missing
         summaries.append(summary)
+
+    path = cheatsheet_path()
     add("cheatsheet", path.is_file(),
         f"{path} ({len(summaries)} app(s))" if path.is_file() else f"not found: {path}",
         required=False,
@@ -153,7 +155,10 @@ def doctor(plan_path: str | None = None) -> dict:
             "ok" if not missing_lines else "; ".join(missing_lines),
             required=False,
             fix="Add the missing facts to ~/.config/autonomous-ia/cheatsheet.yaml.")
+    return summaries
 
+
+def _check_environment(add):
     input_files = []
     input_dir = Path("input")
     if input_dir.is_dir():
@@ -163,7 +168,8 @@ def doctor(plan_path: str | None = None) -> dict:
         )[:_MAX_INPUT_FILES]
     add("input", True, f"{len(input_files)} file(s)", required=False)
 
-    stop_file = Path(os.environ.get("AUTONOMOUS_IA_STOP_FILE", "/tmp/autonomous-ia.stop"))
+    raw_stop = os.environ.get("AUTONOMOUS_IA_STOP_FILE")
+    stop_file = Path(raw_stop) if raw_stop else Path(tempfile.gettempdir()) / "autonomous-ia.stop"
     add("stop_file", not stop_file.exists(),
         "no stop file" if not stop_file.exists() else f"stop file present: {stop_file}",
         required=False, fix=f"rm -f {stop_file}")
@@ -186,46 +192,74 @@ def doctor(plan_path: str | None = None) -> dict:
         except (OSError, ValueError):
             detail = "lock file present"
     add("desktop_lock", not busy, detail, fix=f"Stop the other run or remove {lpath}.")
+    return input_files
 
-    plan_hints_list: list[str] = []
-    plan_path_str = None
-    if plan_path:
-        from .plan import load_plan, plan_hints
-        from .tp import all_app_configs
 
-        plan_file = Path(plan_path)
-        plan_path_str = str(plan_file)
+def _plan_problems(configs, windows):
+    problems = []
+    for name, config in configs.items():
+        for fact in missing_facts(config):
+            problems.append(f"{name}: {fact}")
         try:
-            plan = load_plan(plan_file)
-            configs = all_app_configs(plan)
-        except (OSError, ValueError, TypeError) as exc:
-            add("plan", False, str(exc), required=True,
-                fix="Fix plan.json, or run: autonomous validate --plan <plan>")
-        else:
-            plan_hints_list = plan_hints(plan)
-            plan_problems = []
-            for name, config in configs.items():
-                for fact in missing_facts(config):
-                    plan_problems.append(f"{name}: {fact}")
-                try:
-                    from .lifecycle import app_is_open
-                    opened = app_is_open(config)
-                except Exception:  # noqa: BLE001 - a probe failure is not an open app
-                    opened = False
-                if opened and windows:
-                    problem = window_problem(config, windows)
-                    if problem:
-                        plan_problems.append(f"{name}: {problem}")
-            add("plan", True, f"{plan_file} ({len(plan.consignes)} consigne(s))",
-                required=True)
-            add("plan_facts", not plan_problems,
-                "all plan app facts are present" if not plan_problems else "; ".join(plan_problems),
-                required=True,
-                fix="Complete the named app facts in ~/.config/autonomous-ia/cheatsheet.yaml.")
-            add("plan_hints", not plan_hints_list,
-                "ok" if not plan_hints_list else "; ".join(plan_hints_list),
-                required=False,
-                fix="Strengthen plan.json before the run.")
+            from .lifecycle import app_is_open
+            opened = app_is_open(config)
+        except Exception:  # noqa: BLE001 - a probe failure is not an open app
+            opened = False
+        if opened and windows:
+            problem = window_problem(config, windows)
+            if problem:
+                problems.append(f"{name}: {problem}")
+    return problems
+
+
+def _check_plan(add, plan_path, windows):
+    from .plan import load_plan, plan_hints
+    from .tp import all_app_configs
+
+    plan_file = Path(plan_path)
+    try:
+        plan = load_plan(plan_file)
+        configs = all_app_configs(plan)
+    except (OSError, ValueError, TypeError) as exc:
+        add("plan", False, str(exc), required=True,
+            fix="Fix plan.json, or run: autonomous validate --plan <plan>")
+        return []
+    hints = plan_hints(plan)
+    problems = _plan_problems(configs, windows)
+    add("plan", True, f"{plan_file} ({len(plan.consignes)} consigne(s))",
+        required=True)
+    add("plan_facts", not problems,
+        "all plan app facts are present" if not problems else "; ".join(problems),
+        required=True,
+        fix="Complete the named app facts in ~/.config/autonomous-ia/cheatsheet.yaml.")
+    add("plan_hints", not hints,
+        "ok" if not hints else "; ".join(hints),
+        required=False,
+        fix="Strengthen plan.json before the run.")
+    return hints
+
+
+def doctor(plan_path: str | None = None) -> dict:
+    checks = []
+
+    def add(name, ok, detail, *, required=True, fix=""):
+        checks.append({
+            "name": name,
+            "ok": bool(ok),
+            "required": required,
+            "detail": detail,
+            "fix": fix,
+        })
+
+    _check_desktop(add)
+    _check_report_tools(add)
+    _check_overlay(add)
+    windows = _list_windows()
+    summaries = _check_apps(add, load_cheatsheet(), windows)
+    input_files = _check_environment(add)
+
+    plan_path_str = str(Path(plan_path)) if plan_path else None
+    plan_hints_list = _check_plan(add, plan_path, windows) if plan_path else []
 
     problems = [c for c in checks if c["required"] and not c["ok"]]
     return {

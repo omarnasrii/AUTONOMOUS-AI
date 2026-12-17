@@ -488,3 +488,15 @@ def test_capture_passes_the_app_text_to_verify(tmp_path, monkeypatch):
     session = session_module.Session([Backend()])
     session.capture("fig", [], tmp_path)
     assert seen == {"window": "Window", "text": "Valeur = 1010"}
+
+
+def test_cdp_version_rejects_a_bad_port(monkeypatch):
+    from autonomous_ia.backends import cdp
+
+    def no_call(*args, **kwargs):
+        raise AssertionError("urlopen must not run for a bad port")
+
+    monkeypatch.setattr(cdp.urllib.request, "urlopen", no_call)
+    assert cdp._version(0) is None
+    assert cdp._version(-1) is None
+    assert cdp._version(70000) is None
