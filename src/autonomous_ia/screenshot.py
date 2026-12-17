@@ -17,13 +17,14 @@ import hashlib
 import io
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from subprocess import DEVNULL, TimeoutExpired
+from subprocess import run as subprocess_run
+from typing import Any, cast
 
 from . import status, verifier, vision
 from .config import Config
@@ -31,7 +32,6 @@ from .errors import CaptureError
 from .process import run
 
 try:
-    # dogtail prints a startup notice when ponytail is missing. Keep stdout clean.
     with contextlib.redirect_stdout(io.StringIO()):
         import dogtail.tree
     DOGTAIL = True
@@ -47,7 +47,7 @@ except ImportError:
 try:
     from PIL import Image
 except ImportError:
-    Image = None  # type: ignore[assignment]
+    Image = cast(Any, None)
 
 
 def _extent_tuple(ext):
@@ -68,7 +68,7 @@ def find_window_dogtail(app_name, caption=None):
     root = dogtail.tree.root
     try:
         app = root.application(app_name)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     for window in app:
         if window.roleName == 'frame' or 'window' in window.roleName.lower():
@@ -116,10 +116,10 @@ def capture_fullscreen(output_path):
     run(
         ['spectacle', '-b', '-n', '-f', '-o', output_path],
         env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=DEVNULL,
+        stderr=DEVNULL,
     )
-    time.sleep(0.3)  # let file write
+    time.sleep(0.3)
 
 
 def crop_image(src, dst, x, y, w, h):
@@ -164,7 +164,7 @@ def validate_image_file(path: Path) -> bool:
         try:
             with Image.open(path) as im:
                 im.verify()
-        except Exception:  # noqa: BLE001 - Pillow raises various errors on a bad file
+        except Exception:
             return False
     return True
 
@@ -197,7 +197,6 @@ def _capture_stable(mode, app_name, out, caption, max_frames: int = 4) -> None:
             time.sleep(0.3)
 
 
-# --- OCR-based error detection (file-based, no Playwright needed) ---
 
 def check_screenshot_ocr(screenshot_path: str, tesseract_cmd: str = "tesseract") -> list[dict]:
     """Check a saved screenshot for errors via OCR. Raise when OCR cannot run."""
@@ -229,8 +228,8 @@ def _recompress(path: Path) -> None:
     if magick.endswith("magick"):
         cmd.append("mogrify")
     cmd += ["-strip", "-define", "png:compression-level=9", str(path)]
-    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-        subprocess.run(  # nosemgrep - ImageMagick from PATH with fixed arguments
+    with contextlib.suppress(OSError, TimeoutExpired):
+        subprocess_run(
             cmd, capture_output=True, timeout=60, check=False
         )
 
@@ -278,11 +277,10 @@ def _image_size(path: Path) -> tuple[int | None, int | None]:
     try:
         with Image.open(path) as im:
             return im.size
-    except Exception:  # noqa: BLE001 - a missing size is not fatal for the record
+    except Exception:
         return None, None
 
 
-# --- Playwright-based validation + fix (for Electron apps with CDP) ---
 
 async def validate_and_fix_cdp(
     app_name: str,
@@ -304,20 +302,18 @@ async def validate_and_fix_cdp(
         try:
             browser = await p.chromium.connect_over_cdp(f"http://localhost:{cdp_port}")
             page = browser.contexts[0].pages[0] if browser.contexts else await browser.new_page()
-        except Exception as exc:  # noqa: BLE001 - report the reason, validation stays failed
+        except Exception as exc:
             print(f"  CDP connection failed: {exc}")
             return False
 
         if fixer is not None:
             fixer.page = page
 
-        # Track applied fixes
         all_applied: list[str] = []
 
         for attempt in range(max_retries):
             errors = await check_for_errors(page, screenshot_path)
             if not errors:
-                # Store fixes applied on fixer for evidence
                 fixer.fixes_applied = all_applied
                 await browser.close()
                 return True
@@ -335,7 +331,6 @@ async def validate_and_fix_cdp(
 
             all_applied.extend(applied)
 
-            # Retake screenshot via Playwright
             await page.screenshot(path=screenshot_path, full_page=True)
             await asyncio.sleep(1)
 
@@ -344,7 +339,6 @@ async def validate_and_fix_cdp(
         return False
 
 
-# --- Main shot function with validation loop ---
 
 @dataclass
 class VisualChecks:
@@ -377,7 +371,6 @@ def shot(
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     name = name or f"fig-{time.strftime('%Y%m%d-%H%M%S')}"
-    # Validate name: no path traversal, no directory separators
     if name != Path(name).name:
         raise CaptureError(
             f"Invalid name: {name!r}. Use a simple filename without path separators."
@@ -388,11 +381,10 @@ def shot(
     status.ensure_overlay()
     status.finish_on_exit("The screenshot stopped before it finished")
 
-    # For CDP validation, we need a fixer instance
     fixer = None
     if validate and cdp_port:
         from .app_fixers import create_fixer
-        fixer = create_fixer()  # page will be set during CDP validation
+        fixer = create_fixer()
 
     last_verdict = None
     vision_budget = vision.Budget()
@@ -400,7 +392,6 @@ def shot(
     final_error_category: str | None = None
 
     for attempt in range(max_retries if validate else 1):
-        # --- Capture ---
         status.update("working", "Taking a screenshot")
         with status.hide_for_capture():
             if validate:
@@ -408,18 +399,15 @@ def shot(
             else:
                 _capture(mode, app_name, out, caption)
 
-        # --- Validate file ---
         if not validate_image_file(out):
             raise CaptureError(f"Screenshot capture failed or produced invalid file: {out}")
 
-        # --- Validation ---
         if not validate:
             status.update("done", f"Screenshot saved as {name}")
             return out
 
         print(f"  Validating screenshot (attempt {attempt+1}/{max_retries})...")
 
-        # Build assertions list
         assertions: list[dict[str, Any]] = [{"kind": "no_error_phrase"}]
         if visual.baseline:
             regression: dict[str, Any] = {"baseline": visual.baseline}
@@ -434,21 +422,17 @@ def shot(
                 "value": {"roi": list(visual.roi), "expected": visual.expected_text},
             })
 
-        # Run deterministic checks
         verdict = verifier.verify(out, assertions)
 
-        # Run vision review in parallel (if enabled)
         if validate and vision.enabled():
             verdict = vision.review(out, verdict, budget=vision_budget)
 
         last_verdict = verdict
 
-        # Print failed checks
         for check in verdict.checks:
             if not check.passed:
                 print(f"    [{check.kind}] {check.reason}")
 
-        # Determine error category from failed checks
         if not verdict.passed:
             from .error_detector import categorize_error
             category = categorize_error(" ".join(verdict.reasons))
@@ -457,7 +441,6 @@ def shot(
                     final_error_category = category if category != "unknown" else check.kind
                     break
 
-        # CDP-based validation + fix (Electron apps)
         if cdp_port and fixer:
             cdp_clean = asyncio.run(validate_and_fix_cdp(
                 app_name or "app", str(out), cdp_port, max_retries - attempt, fixer
@@ -485,7 +468,7 @@ def shot(
                     print(f"  Applied native fix: {fix}")
                     all_fixes_applied.append(fix)
                     time.sleep(1)
-            except Exception as exc:  # noqa: BLE001 - a failed fix must not stop the loop
+            except Exception as exc:
                 print(f"  Native fix failed: {exc}")
 
         if attempt < max_retries - 1:

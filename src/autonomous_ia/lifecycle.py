@@ -18,8 +18,6 @@ KNOWN = {
     "browser": "xdg-open",
 }
 
-# The host session can set NO_AT_BRIDGE=1. Turn it off for the app process so
-# GTK and Qt widgets appear in the AT-SPI tree.
 A11Y_ENV = {
     "QT_LINUX_ACCESSIBILITY_ALWAYS_ON": "1",
     "NO_AT_BRIDGE": "0",
@@ -94,7 +92,7 @@ def preflight_window_titles(configs: dict[str, dict]) -> str | None:
         return None
     try:
         windows = atspi.list_windows()
-    except Exception:  # noqa: BLE001 - no accessibility bus means no window check
+    except Exception:
         return None
     if not windows:
         return None

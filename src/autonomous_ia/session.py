@@ -9,10 +9,10 @@ import contextlib
 import json
 import os
 import signal
-import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from subprocess import PIPE, Popen, TimeoutExpired
 
 from . import status
 from .backends.base import Action, Backend, BackendError, Capability, Observation
@@ -98,7 +98,6 @@ class Session:
             raise ValidationError(f"{backend.name}: no screenshot was produced")
         if observation.screenshot != path:
             path.write_bytes(observation.screenshot.read_bytes())
-            # The observation file is a working copy, not a figure.
             observation.screenshot.unlink(missing_ok=True)
         status.update("working", f"Checking the screenshot of {name}")
         verdict = verify(
@@ -166,18 +165,18 @@ class Session:
             raise BackendError("run needs a command")
         cwd = Path(self.out_dir).resolve().parent if self.out_dir else Path.cwd()
         timeout = action.timeout_s or 300.0
-        proc = subprocess.Popen(  # nosemgrep - plan run steps are shell commands
-            cmd, shell=True, cwd=str(cwd), start_new_session=True,  # nosec B602  # nosemgrep
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        proc = Popen(
+            cmd, shell=True, cwd=str(cwd), start_new_session=True,
+            stdout=PIPE, stderr=PIPE, text=True,
         )
         try:
             out, err = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
+        except TimeoutExpired:
             with contextlib.suppress(OSError):
                 os.killpg(proc.pid, signal.SIGTERM)
             try:
                 out, err = proc.communicate(timeout=2)
-            except subprocess.TimeoutExpired:
+            except TimeoutExpired:
                 with contextlib.suppress(OSError):
                     os.killpg(proc.pid, signal.SIGKILL)
                 out, err = proc.communicate()

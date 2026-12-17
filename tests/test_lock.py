@@ -11,7 +11,7 @@ def test_lock_blocks_a_second_holder(tmp_path, monkeypatch):
     monkeypatch.delenv("AUTONOMOUS_IA_LOCK_HELD", raising=False)
     path = lock.lock_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle = open(path, "w", encoding="utf-8")  # noqa: SIM115 - held for the lock test
+    handle = open(path, "w", encoding="utf-8")
     fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     try:
         with pytest.raises(DesktopBusy, match="busy"), desktop_lock("second"):

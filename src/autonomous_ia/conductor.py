@@ -216,7 +216,6 @@ def _task_locked(report: Path, plan_file: Path, goal: str, allow_destructive: bo
             phrase="Waiting for your OK before doing something destructive",
         )
 
-    # Resume after a lint/build fix without overwriting rapport.md.
     if previous.get("plan_sha256") == base["plan_sha256"]:
         last = previous.get("stages", {}).get("last")
         if last == "done" and _outputs_exist(previous):

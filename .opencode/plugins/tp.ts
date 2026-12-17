@@ -2,8 +2,6 @@ import { Plugin } from "@opencode/plugin"
 import { spawn } from "node:child_process"
 import { isAbsolute, join } from "node:path"
 
-// Typed tools for the plan runner. They wrap `autonomous-tp` so the agent
-// passes a plan path instead of a shell string. `run_tp` stays in report.ts.
 
 type RunResult = { code: number; stdout: string; stderr: string }
 type SpawnOptions = { signal?: AbortSignal; onLine?: (line: string) => void }

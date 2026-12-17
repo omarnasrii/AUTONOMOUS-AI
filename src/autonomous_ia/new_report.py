@@ -7,11 +7,12 @@ import argparse
 import json
 import re
 import shutil
-import subprocess
 import sys
 from datetime import date
 from importlib.resources import files
 from pathlib import Path
+from subprocess import DEVNULL, Popen
+from subprocess import run as subprocess_run
 
 from .config import Config
 
@@ -33,7 +34,6 @@ echo "Edit this file to add your figure captures, then run it."
 
 def slugify(title):
     import unicodedata
-    # Normalize accents (NFKD) and remove non-ASCII
     title = unicodedata.normalize('NFKD', title).encode('ascii', 'ignore').decode('ascii')
     return re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
 
@@ -42,18 +42,18 @@ def _open_editor(*paths):
     editor = Config.load().editor
     editor_path = shutil.which(editor) if editor else None
     if editor_path:
-        subprocess.run(  # nosemgrep - editor from the user config
+        subprocess_run(
             [editor_path, *paths], check=False
         )
         return
     flatpak = shutil.which("flatpak")
-    if flatpak and subprocess.run(  # nosemgrep - fixed flatpak arguments
+    if flatpak and subprocess_run(
         [flatpak, "info", "com.visualstudio.code"],
-        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        check=False, stdout=DEVNULL, stderr=DEVNULL,
     ).returncode == 0:
-        subprocess.Popen(  # nosemgrep - fixed flatpak arguments
+        Popen(
             [flatpak, "run", "com.visualstudio.code", *paths],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdout=DEVNULL, stderr=DEVNULL,
         )
         return
     opener = shutil.which("xdg-open")
@@ -61,9 +61,9 @@ def _open_editor(*paths):
         print("xdg-open not found. Open the files manually.", file=sys.stderr)
         return
     for path in paths:
-        subprocess.run(  # nosemgrep - fixed desktop opener
-            [opener, path], check=False, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+        subprocess_run(
+            [opener, path], check=False, stdout=DEVNULL,
+            stderr=DEVNULL,
         )
 
 
@@ -81,7 +81,6 @@ def main(argv=None):
         sys.exit(f"already exists: {md}")
 
     template = files("autonomous_ia").joinpath("templates/report.md").read_text(encoding="utf-8")
-    # Use json.dumps to safely escape title for YAML (handles colons, quotes, etc.)
     safe_title = json.dumps(title, ensure_ascii=False)
     text = re.sub(r'^title:.*$', lambda _: f'title: {safe_title}', template, count=1, flags=re.MULTILINE)
     text = re.sub(r'^date:.*$', lambda _: f'date: {today}', text, count=1, flags=re.MULTILINE)

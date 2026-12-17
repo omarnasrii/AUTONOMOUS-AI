@@ -164,7 +164,7 @@ def run_goal(goal: str, session: Session, ask, out_dir: str = "figures",
         prompt = build_prompt(goal, observation, last_error)
         try:
             reply = ask(prompt, image)
-        except Exception as exc:  # noqa: BLE001 - report a model error
+        except Exception as exc:
             status.update("error", "I could not reach the model", step=None, total=None)
             result.reason = f"model error: {exc}"
             return result

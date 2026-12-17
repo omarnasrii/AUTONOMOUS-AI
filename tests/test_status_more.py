@@ -71,7 +71,7 @@ def test_ensure_overlay_starts_a_process_and_handles_errors(tmp_path, monkeypatc
     class Proc:
         pid = 456
 
-    monkeypatch.setattr(status.subprocess, "Popen", lambda *a, **k: Proc())
+    monkeypatch.setattr(status, "Popen", lambda *a, **k: Proc())
     assert status.ensure_overlay() is True
     assert status.pid_path().read_text(encoding="utf-8") == "456"
 
@@ -79,7 +79,7 @@ def test_ensure_overlay_starts_a_process_and_handles_errors(tmp_path, monkeypatc
         raise OSError("no display")
 
     status.pid_path().unlink()
-    monkeypatch.setattr(status.subprocess, "Popen", fail)
+    monkeypatch.setattr(status, "Popen", fail)
     assert status.ensure_overlay() is False
 
 

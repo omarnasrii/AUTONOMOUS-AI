@@ -58,26 +58,26 @@ def _bad_image(path: Path, number: int):
     image = Image.new("RGB", (640, 400), (255, 255, 255))
     draw = ImageDraw.Draw(image)
     if number == 1:
-        pass  # blank white
+        pass
     elif number == 2:
-        image = Image.new("RGB", (640, 400), (128, 128, 128))  # solid gray
+        image = Image.new("RGB", (640, 400), (128, 128, 128))
     elif number == 3:
-        image = Image.new("RGB", (10, 10), (0, 0, 0))  # tiny
+        image = Image.new("RGB", (10, 10), (0, 0, 0))
     elif number == 4:
-        image = Image.new("RGB", (100, 400), (0, 0, 0))  # too narrow
+        image = Image.new("RGB", (100, 400), (0, 0, 0))
     elif number == 5:
-        image = Image.new("RGB", (640, 80), (255, 255, 255))  # cropped, too short
+        image = Image.new("RGB", (640, 80), (255, 255, 255))
     elif number == 6:
         image = Image.new("RGB", (640, 400), (235, 235, 235))
-        draw.point((320, 200), fill=(240, 240, 240))  # nearly blank
+        draw.point((320, 200), fill=(240, 240, 240))
     elif number == 7:
         image = Image.new("RGB", (640, 400), (245, 245, 245))
-        draw.rectangle((0, 0, 640, 30), fill=(200, 200, 200))  # low contrast
+        draw.rectangle((0, 0, 640, 30), fill=(200, 200, 200))
     elif number == 8:
         image = Image.new("RGB", (640, 400), (250, 250, 250))
         draw.text((20, 20), "Chargement...", fill=(150, 150, 150), font=_font(28))
     elif number == 9:
-        image = Image.new("RGB", (640, 400), (30, 30, 30))  # black screen
+        image = Image.new("RGB", (640, 400), (30, 30, 30))
     else:
         _error_image(path, ["Erreur: acces refuse", "Echec de la connexion",
                             "Impossible de joindre le serveur",
@@ -100,7 +100,6 @@ def fixtures(tmp_path_factory):
         _bad_image(path, number)
         bad.append(path)
     error_text = list(bad[9:])
-    # Two files that are not images at all.
     empty = root / "bad-empty.png"
     empty.write_bytes(b"")
     broken = root / "bad-broken.png"
@@ -271,7 +270,6 @@ def test_missing_ocr_is_a_failure(tmp_path, monkeypatch):
     path = tmp_path / "shot.png"
     _good_image(path, 1)
     monkeypatch.setattr(verifier, "ocr_problem", lambda cmd="tesseract": "tesseract not found")
-    # Also mock the ensemble to have no available engines
     monkeypatch.setattr(verifier, "_get_ensemble", lambda: type('MockEnsemble', (), {'available_engines': {}})())
     verdict = verifier.verify(path, [{"kind": "text_present", "value": "OK"}])
     assert verdict.status == "fail"
@@ -362,7 +360,7 @@ def test_ocr_text_caches_the_fallback(tmp_path, monkeypatch):
         calls.append(argv)
         return Proc()
 
-    monkeypatch.setattr(verifier.subprocess, "run", fake_run)
+    monkeypatch.setattr(verifier, "subprocess_run", fake_run)
     assert verifier.ocr_text(path) == "cached text"
     assert verifier.ocr_text(path) == "cached text"
     assert len(calls) == 1

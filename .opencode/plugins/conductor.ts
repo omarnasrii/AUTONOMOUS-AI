@@ -2,8 +2,6 @@ import { Plugin } from "@opencode/plugin"
 import { spawn } from "node:child_process"
 import { isAbsolute, join } from "node:path"
 
-// Unified agent-facing tools: doctor, task conductor, and status.
-// They wrap the same `autonomous` CLI commands.
 
 type RunResult = { code: number; stdout: string; stderr: string }
 type SpawnOptions = { signal?: AbortSignal; onLine?: (line: string) => void }

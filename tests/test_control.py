@@ -5,7 +5,6 @@ from autonomous_ia import control
 
 def _fake_pointer(tmp_path, monkeypatch, hotspot=(10, 20), size=3,
                   color=(255, 255, 255)):
-    # cursor_pos now uses TemporaryDirectory internally, so we mock _snap directly
     def fake_snap(path, pointer):
         img = Image.new("RGB", (50, 50), "black")
         if pointer:
@@ -32,7 +31,6 @@ def test_cursor_pos_returns_none_when_pointer_hidden(tmp_path, monkeypatch):
 
 
 def test_cursor_pos_threshold_boundary(tmp_path, monkeypatch):
-    # Channel sum 60 is not above the threshold; 63 is.
     _fake_pointer(tmp_path, monkeypatch, color=(20, 20, 20))
     assert control.cursor_pos() is None
     _fake_pointer(tmp_path, monkeypatch, color=(21, 21, 21))
@@ -40,7 +38,6 @@ def test_cursor_pos_threshold_boundary(tmp_path, monkeypatch):
 
 
 def test_cursor_pos_ignores_small_change(tmp_path, monkeypatch):
-    # A 2x2 change is below the 6 pixel minimum.
     _fake_pointer(tmp_path, monkeypatch, size=2)
     assert control.cursor_pos() is None
 
@@ -65,7 +62,6 @@ def test_goto_converges_on_target(monkeypatch):
     pos = [0, 0]
 
     def fake_move(dx, dy):
-        # Clamp at the screen edge, like a real pointer.
         pos[0] = max(0, pos[0] + dx)
         pos[1] = max(0, pos[1] + dy)
 
@@ -90,7 +86,7 @@ def test_main_requires_two_args(monkeypatch):
 def test_check_ydotoold_warns_when_inactive(monkeypatch, capsys):
     from types import SimpleNamespace
 
-    monkeypatch.setattr(control.subprocess, "run",
+    monkeypatch.setattr(control, "subprocess_run",
                         lambda *a, **k: SimpleNamespace(returncode=1))
     control.check_ydotoold()
     assert "not active" in capsys.readouterr().err
@@ -99,7 +95,7 @@ def test_check_ydotoold_warns_when_inactive(monkeypatch, capsys):
 def test_check_ydotoold_silent_when_active(monkeypatch, capsys):
     from types import SimpleNamespace
 
-    monkeypatch.setattr(control.subprocess, "run",
+    monkeypatch.setattr(control, "subprocess_run",
                         lambda *a, **k: SimpleNamespace(returncode=0))
     control.check_ydotoold()
     assert capsys.readouterr().err == ""

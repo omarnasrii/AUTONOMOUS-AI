@@ -31,8 +31,8 @@ def test_focus_window_builds_a_kwin_script(monkeypatch):
 def test_run_kwin_loads_and_starts_the_script(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        pixel.subprocess,
-        "run",
+        pixel,
+        "subprocess_run",
         lambda argv, **kwargs: calls.append(argv) or _ok(),
     )
     assert pixel._run_kwin("main();") is True
@@ -48,12 +48,12 @@ def test_capture_active_writes_the_file_and_reports_failure(tmp_path, monkeypatc
         Path(argv[-1]).write_bytes(b"png")
         return _ok()
 
-    monkeypatch.setattr(pixel.subprocess, "run", fake_run)
+    monkeypatch.setattr(pixel, "subprocess_run", fake_run)
     capture_active(str(out))
     assert out.is_file()
 
     monkeypatch.setattr(
-        pixel.subprocess, "run",
+        pixel, "subprocess_run",
         lambda argv, **kwargs: _ok(returncode=1, stderr="no active window"),
     )
     with pytest.raises(BackendError, match="active window capture failed"):
@@ -68,7 +68,7 @@ def test_type_text_and_press_key(monkeypatch):
 
     monkeypatch.setattr(pixel.shutil, "which", lambda name: "/usr/bin/ydotool")
     monkeypatch.setattr(
-        pixel.subprocess, "run",
+        pixel, "subprocess_run",
         lambda argv, **kwargs: calls.append(argv) or _ok(),
     )
     type_text("hello")
@@ -78,7 +78,7 @@ def test_type_text_and_press_key(monkeypatch):
     with pytest.raises(BackendError, match="unknown key"):
         press_key("bogus")
     monkeypatch.setattr(
-        pixel.subprocess, "run",
+        pixel, "subprocess_run",
         lambda argv, **kwargs: _ok(returncode=1, stderr="failed"),
     )
     with pytest.raises(BackendError, match="ydotool type failed"):

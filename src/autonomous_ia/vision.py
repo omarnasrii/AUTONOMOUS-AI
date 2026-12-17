@@ -118,7 +118,7 @@ def review(path: str | Path, verdict: Verdict, ask=None,
     if data is None:
         try:
             answer = ask(path.read_bytes())
-        except Exception:  # noqa: BLE001 - an optional check must not crash
+        except Exception:
             return verdict
         data = _parse(answer)
         if data is None:
@@ -154,7 +154,7 @@ def _ask_cached(cache_file: Path, ask, image: bytes) -> str | None:
             pass
     try:
         text = (ask(image) or "").strip()
-    except Exception:  # noqa: BLE001 - a failed optional call changes nothing
+    except Exception:
         return None
     if not text:
         return None

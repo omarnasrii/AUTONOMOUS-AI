@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# code2img - render a source file (or text) to a syntax-highlighted PNG.
-# Usage: code2img <input> <output.png> [lexer]
-#   lexer: pygments lexer name (python, bash, text, ...). Auto-detected if omitted.
 set -euo pipefail
 
 in="${1:?usage: code2img input output.png [lexer]}"
@@ -22,6 +19,5 @@ else
 fi
 
 wkhtmltoimage --quiet --width "$width" --enable-local-file-access "$tmp" "$out"
-# lossless recompress: wkhtmltoimage writes poorly-compressed PNGs (~20x larger)
 magick mogrify -strip -define png:compression-level=9 "$out"
 echo "wrote $out"

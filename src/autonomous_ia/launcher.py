@@ -9,9 +9,10 @@ import contextlib
 import os
 import shutil
 import signal
-import subprocess
 import time
 from dataclasses import dataclass
+from subprocess import DEVNULL, Popen, TimeoutExpired
+from subprocess import run as subprocess_run
 
 from .errors import ToolError
 
@@ -22,7 +23,7 @@ class LaunchRecord:
     pid: int | None = None
     container: str | None = None
     started: bool = False
-    process: subprocess.Popen | None = None
+    process: Popen[bytes] | None = None
 
 
 class HostLauncher:
@@ -49,9 +50,9 @@ class HostLauncher:
         if reason:
             raise ToolError(reason)
         env = dict(os.environ, **self.env)
-        proc = subprocess.Popen(  # nosemgrep - argv comes from the app config
+        proc = Popen(
             self.argv(), env=env, start_new_session=True,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdout=DEVNULL, stderr=DEVNULL,
         )
         return LaunchRecord(argv=self.argv(), pid=proc.pid, started=True, process=proc)
 
@@ -60,7 +61,7 @@ class HostLauncher:
             return
         _stop_group(record.pid)
         if record.process is not None:
-            with contextlib.suppress(subprocess.TimeoutExpired):
+            with contextlib.suppress(TimeoutExpired):
                 record.process.wait(timeout=5)
 
 
@@ -116,7 +117,7 @@ class DistroboxLauncher(HostLauncher):
 
 
 def _run(argv: list[str], timeout: float = 20):
-    return subprocess.run(  # nosemgrep - fixed distrobox checks
+    return subprocess_run(
         argv, capture_output=True, text=True, timeout=timeout, check=False
     )
 

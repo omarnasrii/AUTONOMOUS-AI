@@ -67,9 +67,9 @@ def test_ensure_phrase_sets_a_fallback_only_when_needed(tmp_path, monkeypatch):
 
 def test_finish_on_exit_marks_an_active_run_as_error(tmp_path):
     import os
-    import subprocess
     import sys
     from pathlib import Path
+    from subprocess import run as subprocess_run
 
     source = Path(__file__).resolve().parents[1] / "src"
     env = dict(
@@ -83,7 +83,7 @@ def test_finish_on_exit_marks_an_active_run_as_error(tmp_path):
         "status.update('working', 'Doing a thing')\n"
         "status.finish_on_exit('The test stopped before it finished')\n"
     )
-    subprocess.run(  # nosemgrep - local subprocess for the status test
+    subprocess_run(
         [sys.executable, "-c", script], env=env, check=True
     )
     doc = json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))
@@ -93,9 +93,9 @@ def test_finish_on_exit_marks_an_active_run_as_error(tmp_path):
 
 def test_finish_on_exit_keeps_a_done_state(tmp_path):
     import os
-    import subprocess
     import sys
     from pathlib import Path
+    from subprocess import run as subprocess_run
 
     source = Path(__file__).resolve().parents[1] / "src"
     env = dict(
@@ -110,7 +110,7 @@ def test_finish_on_exit_keeps_a_done_state(tmp_path):
         "status.finish_on_exit()\n"
         "status.update('done', 'Finished')\n"
     )
-    subprocess.run(  # nosemgrep - local subprocess for the status test
+    subprocess_run(
         [sys.executable, "-c", script], env=env, check=True
     )
     doc = json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))

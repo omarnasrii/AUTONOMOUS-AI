@@ -11,9 +11,9 @@ import contextlib
 import hashlib
 import json
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any, ClassVar
+from urllib.request import urlopen
 
 from .base import (
     Action,
@@ -40,12 +40,11 @@ def _version(port: int) -> dict | None:
     if not 0 < port < 65536:
         return None
     try:
-        # Localhost only, with a numeric port.
-        with urllib.request.urlopen(  # nosec B310  # nosemgrep
+        with urlopen(
             f"http://127.0.0.1:{port}/json/version", timeout=1.5
         ) as response:
             return json.load(response)
-    except Exception:  # noqa: BLE001 - a closed port is the normal case
+    except Exception:
         return None
 
 
@@ -115,7 +114,7 @@ class CdpBackend:
             if not atspi.available():
                 return ""
             windows = atspi.list_windows()
-        except Exception:  # noqa: BLE001 - the window check is a best effort
+        except Exception:
             return ""
         if not windows:
             return ""
@@ -135,9 +134,6 @@ class CdpBackend:
                 page.screenshot(path=str(self.capture))
                 self._last_digest = None
             elif key == self._last_dom:
-                # shortcut: domain keys stay light, but a DOM-static screen
-                # still needs one page screenshot and window check to detect
-                # canvas changes or dialogs. Upgrade if slow on many actions.
                 data = page.screenshot(type="png")
                 visual = hashlib.sha256(data or b"").hexdigest()[:16]
                 digest = f"{visual}:{self._window_digest()}"

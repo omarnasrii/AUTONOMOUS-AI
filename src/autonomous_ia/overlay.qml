@@ -19,7 +19,6 @@ Window {
     property bool failed: bridge.state === "error"
     property bool finished: bridge.state === "done"
 
-    // Three calm colors at most.
     property var workingColors: [
         [0.29, 0.52, 1.00],
         [0.22, 0.84, 0.98],
@@ -48,8 +47,6 @@ Window {
         return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + alpha + ")"
     }
 
-    // Top edge only: one smooth gradient with a smooth vertical alpha mask,
-    // plus soft elliptical sheens. No stacked bands.
     Canvas {
         id: glow
         anchors.fill: parent
@@ -63,7 +60,6 @@ Window {
                 : 1.0
             var H = 112
 
-            // Horizontal color gradient, full alpha.
             ctx.globalCompositeOperation = "source-over"
             var col = ctx.createLinearGradient(0, 0, width, 0)
             col.addColorStop(0.0, root.cssColor(base, 1))
@@ -72,7 +68,6 @@ Window {
             ctx.fillStyle = col
             ctx.fillRect(0, 0, width, H)
 
-            // Smooth vertical alpha falloff via destination-in.
             var mask = ctx.createLinearGradient(0, 0, 0, H)
             mask.addColorStop(0.00, "rgba(255,255,255," + (0.82 * pulse) + ")")
             mask.addColorStop(0.08, "rgba(255,255,255," + (0.66 * pulse) + ")")
@@ -86,7 +81,6 @@ Window {
             ctx.fillRect(0, 0, width, H)
             ctx.globalCompositeOperation = "source-over"
 
-            // Soft elliptical sheens drift back and forth along the edge.
             var travel = 0.5 + 0.5 * Math.sin(root.phase * 6.283)
             var spans = [
                 {pos: travel * width, c: base + 0.15, alpha: 0.36, rx: 320, ry: 54},
@@ -111,7 +105,6 @@ Window {
         }
     }
 
-    // Floating text near the top edge.
     Item {
         id: label
         visible: bridge.phrase.length > 0

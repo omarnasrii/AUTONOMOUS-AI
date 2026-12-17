@@ -79,9 +79,9 @@ class PacketTracer:
 
         The bracket pattern keeps the command from matching its own line.
         """
-        import subprocess
+        from subprocess import run as subprocess_run
 
-        subprocess.run(
+        subprocess_run(
             ["distrobox-enter", "-n", self.container, "--",
              "pkill", "-f", "progress-bar[-]server"],
             capture_output=True, text=True, timeout=20, check=False,

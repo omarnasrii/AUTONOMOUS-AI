@@ -76,7 +76,6 @@ def test_cleanup_stops_the_process_group(tmp_path):
 
 def test_cleanup_ignores_a_foreign_process():
     HostLauncher("sleep").cleanup(launcher.LaunchRecord(["x"], pid=1, started=False))
-    # No exception is the assertion.
 
 
 def test_missing_binary_is_a_clear_error(tmp_path):

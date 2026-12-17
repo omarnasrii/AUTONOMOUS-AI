@@ -165,14 +165,14 @@ def test_run_tesseract_success_and_failure(monkeypatch, tmp_path):
     async def fake_exec(*args, **kwargs):
         return Proc(0, b"Error: bad\n", b"")
 
-    monkeypatch.setattr(error_detector.asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(error_detector, "create_subprocess_exec", fake_exec)
     detector = error_detector.ErrorDetector(Page(), tesseract_cmd="fake-tess")
     assert asyncio.run(detector._run_tesseract("shot.png")) == "Error: bad\n"
 
     async def failing_exec(*args, **kwargs):
         return Proc(1, b"", b"cannot read image")
 
-    monkeypatch.setattr(error_detector.asyncio, "create_subprocess_exec", failing_exec)
+    monkeypatch.setattr(error_detector, "create_subprocess_exec", failing_exec)
     try:
         asyncio.run(detector._run_tesseract("shot.png"))
     except RuntimeError as exc:

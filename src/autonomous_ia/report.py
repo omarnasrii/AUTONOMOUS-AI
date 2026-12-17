@@ -87,7 +87,6 @@ def build_html(src):
     with open(src, encoding='utf-8') as f:
         text = f.read()
 
-    # Parse YAML front matter with yaml.safe_load (handles quotes, colons correctly)
     meta: dict = {}
     body_text = text
     if text.startswith('---'):
@@ -105,7 +104,6 @@ def build_html(src):
     )
     body = md.convert(body_text)
 
-    # Post-process: wrap standalone images in <figure>/<figcaption>
     def _wrap_img(m):
         attrs = m.group(1)
         alt_match = re.search(r'alt="([^"]*)"', attrs)
@@ -115,8 +113,6 @@ def build_html(src):
 
     body = re.sub(r'<p><img\s+([^>]*)/?></p>', _wrap_img, body)
 
-    # Post-process: add caption to tables from special syntax
-    # Pattern: <table>...</table>\n<p>{: caption="..." }</p> -> <table><caption>...</caption>...</table>
     body = re.sub(
         r'(<table[^>]*>)(.*?)</table>\s*<p>\{: caption="([^"]*)" \}</p>',
         r'\1\2<caption>\3</caption></table>',

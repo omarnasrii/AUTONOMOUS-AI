@@ -3,10 +3,10 @@
 This test needs a display. It skips on a headless machine.
 """
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
+from subprocess import DEVNULL, Popen
 
 import pytest
 
@@ -32,9 +32,9 @@ def _wait_for(predicate, timeout_s=10, step=0.2):
 @pytest.mark.skipif(not atspi.available(), reason="pyatspi is not installed")
 def test_click_changes_the_label_and_capture_passes(tmp_path):
     env = dict(os.environ, NO_AT_BRIDGE="0", GTK_A11Y="1")
-    proc = subprocess.Popen(  # nosemgrep - local test fixture
+    proc = Popen(
         [sys.executable, str(APP)], env=env, start_new_session=True,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdout=DEVNULL, stderr=DEVNULL,
     )
     try:
         found = _wait_for(lambda: atspi.find_window("tp-smoke-app"))

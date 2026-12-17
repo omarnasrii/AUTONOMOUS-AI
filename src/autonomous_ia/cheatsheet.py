@@ -20,7 +20,6 @@ def load_cheatsheet() -> dict[str, Any]:
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
-        # A broken cheatsheet must not stop a report.
         return {}
     return data if isinstance(data, dict) else {}
 

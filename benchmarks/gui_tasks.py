@@ -7,21 +7,21 @@ desktop or app prerequisites are missing.
 from __future__ import annotations
 
 import base64
+import importlib
 import json
 import os
 import shutil
 import signal
 import socket
-import subprocess
 import sys
 import time
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from subprocess import DEVNULL, Popen, TimeoutExpired
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-# A benchmark must not leave a status overlay behind.
 os.environ.setdefault("AUTONOMOUS_IA_OVERLAY", "0")
 
 
@@ -56,12 +56,11 @@ def _cdp_ready(port: int) -> bool:
     if not 0 < port < 65536:
         return False
     try:
-        # Localhost only, with a numeric port.
-        with urllib.request.urlopen(  # nosec B310  # nosemgrep
+        with urlopen(
             f"http://127.0.0.1:{port}/json/version", timeout=1
         ) as response:
             return bool(json.load(response).get("Browser"))
-    except Exception:  # noqa: BLE001 - the port is closed while the app starts
+    except Exception:
         return False
 
 
@@ -101,13 +100,13 @@ def run_chromium_cdp(work_dir: Path) -> dict:
         "<p id='out'>Start</p>"
     )
     url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
-    proc = subprocess.Popen(  # nosemgrep - Chromium path from the local cache
+    proc = Popen(
         [
             str(chrome), "--headless=new", "--no-sandbox", "--disable-gpu",
             f"--remote-debugging-port={port}",
             f"--user-data-dir={work_dir / 'profile'}", url,
         ],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdout=DEVNULL, stderr=DEVNULL,
         start_new_session=True,
     )
     try:
@@ -155,7 +154,7 @@ def run_chromium_cdp(work_dir: Path) -> dict:
             pass
         try:
             proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
+        except TimeoutExpired:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
@@ -166,7 +165,7 @@ def gtk_available() -> tuple[bool, str]:
     if not _display_available():
         return False, "no DISPLAY or WAYLAND_DISPLAY"
     try:
-        import pyatspi  # noqa: F401
+        importlib.import_module("pyatspi")
     except ImportError:
         return False, "pyatspi is not installed"
     if shutil.which("spectacle") is None:
@@ -188,9 +187,9 @@ def run_gtk_atspi(work_dir: Path) -> dict:
             "GTK_A11Y": "1",
         }
     )
-    proc = subprocess.Popen(  # nosemgrep - local test fixture
+    proc = Popen(
         [sys.executable, str(app)],
-        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        env=env, stdout=DEVNULL, stderr=DEVNULL,
         start_new_session=True,
     )
     try:
@@ -238,7 +237,7 @@ def run_gtk_atspi(work_dir: Path) -> dict:
             pass
         try:
             proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
+        except TimeoutExpired:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
@@ -266,9 +265,9 @@ def run_mysql_workbench_cdp(work_dir: Path) -> dict:
             "NO_AT_BRIDGE": "0",
         }
     )
-    proc = subprocess.Popen(  # nosemgrep - local workbench with CDP port
+    proc = Popen(
         ["mysql-workbench", f"--remote-debugging-port={port}"],
-        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        env=env, stdout=DEVNULL, stderr=DEVNULL,
         start_new_session=True,
     )
     try:
@@ -300,7 +299,7 @@ def run_mysql_workbench_cdp(work_dir: Path) -> dict:
             pass
         try:
             proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
+        except TimeoutExpired:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):

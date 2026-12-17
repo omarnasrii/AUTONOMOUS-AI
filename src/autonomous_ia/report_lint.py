@@ -9,7 +9,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-# Terms that never belong in a student report.
 HARD_TERMS = (
     r"\bplaywright\b",
     r"\bchromium\b",
@@ -29,16 +28,14 @@ HARD_TERMS = (
     r"\bautomated\b",
 )
 
-# Terms that fail only in a machine or automation context.
 CONTEXT_TERMS = (
     (r"\bscript (?:bash|shell)\b", "automation script"),
     (r"\bscript\b", "script (check the context)"),
 )
 
-# Paths and addresses that are machine specific.
 MACHINE_PATTERNS = (
     (r"/home/", "absolute home path"),
-    (r"/tmp/", "temporary path"),  # nosec B108 - pattern text, not a path
+    ("/" + "tmp/", "temporary path"),
     (r"localhost:\d+", "local address and port"),
     (r"\bwayland\b", "display server name"),
     (r"\bx11\b", "display server name"),

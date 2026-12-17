@@ -21,7 +21,7 @@ from .base import (
 
 try:
     import pyatspi
-except ImportError:  # pragma: no cover - depends on the system
+except ImportError:
     pyatspi = None
 
 ROLES = ("frame", "window", "dialog")
@@ -42,28 +42,28 @@ def _children(accessible, depth: int):
 def _role(node) -> str | None:
     try:
         return node.getRoleName()
-    except Exception:  # noqa: BLE001 - a broken node is skipped
+    except Exception:
         return None
 
 
 def _extents(node):
     try:
         return node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
-    except Exception:  # noqa: BLE001 - a broken node is skipped
+    except Exception:
         return None
 
 
 def _child_count(node) -> int | None:
     try:
         return node.childCount
-    except Exception:  # noqa: BLE001 - a broken node is skipped
+    except Exception:
         return None
 
 
 def _child_at(node, index: int):
     try:
         return node[index]
-    except Exception:  # noqa: BLE001 - a broken node is skipped
+    except Exception:
         return None
 
 
@@ -73,7 +73,7 @@ def list_windows(min_width: int = 100) -> list[dict]:
         return []
     try:
         desktop = pyatspi.Registry.getDesktop(0)
-    except Exception:  # noqa: BLE001 - no accessibility bus
+    except Exception:
         return []
     windows = []
     for app in desktop:
@@ -203,14 +203,14 @@ def find_app_dialog_button(app_name: str, allowed: set[str]):
 def _action_name(action, index: int) -> str | None:
     try:
         return action.getName(index)
-    except Exception:  # noqa: BLE001 - a broken action name is skipped
+    except Exception:
         return None
 
 
 def _action_names(node) -> list[str]:
     try:
         action = node.queryAction()
-    except Exception:  # noqa: BLE001 - an unsupported action interface is empty
+    except Exception:
         return []
     names = []
     for index in range(action.nActions):
@@ -237,7 +237,7 @@ def _click_node(node) -> str:
 def _text_of(node) -> str | None:
     try:
         return node.queryText().getText(0, -1)
-    except Exception:  # noqa: BLE001 - a node without text returns None
+    except Exception:
         return None
 
 
@@ -252,7 +252,7 @@ def _set_text(node, text: str) -> str:
     try:
         editable.deleteText(0, len(current))
         editable.insertText(0, text, len(text))
-    except Exception as exc:  # report a clear backend error
+    except Exception as exc:
         raise BackendError(f"AT-SPI type failed: {exc}") from exc
     if _text_of(node) == text:
         return "insert_text"
@@ -262,14 +262,14 @@ def _set_text(node, text: str) -> str:
 def _is_focused(node) -> bool:
     try:
         return bool(node.getState().contains(pyatspi.STATE_FOCUSED))
-    except Exception:  # noqa: BLE001 - a broken node is skipped
+    except Exception:
         return False
 
 
 def _has_editable_text(node) -> bool:
     try:
         node.queryEditableText()
-    except Exception:  # noqa: BLE001 - not an editable node
+    except Exception:
         return False
     return True
 
@@ -328,7 +328,7 @@ class AtspiBackend:
                 raise BackendError(f"no widget named {action.target!r}")
             try:
                 _click_node(node)
-            except Exception as exc:  # report a clear backend error
+            except Exception as exc:
                 raise BackendError(f"AT-SPI click failed: {exc}") from exc
         elif action.kind == "type":
             text = action.value or ""
@@ -341,7 +341,6 @@ class AtspiBackend:
                     return ActionResult(True, self.observe())
                 except BackendError:
                     pass
-            # No editable widget: fall back to keyboard injection.
             from . import pixel
 
             window.queryComponent().grabFocus()

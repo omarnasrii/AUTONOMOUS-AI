@@ -2,8 +2,6 @@ import { Plugin } from "@opencode/plugin"
 import { spawn } from "node:child_process"
 import { join } from "node:path"
 
-// One native tool for the TP pipeline. It wraps the `autonomous-run-tp`
-// console command so the agent calls a typed tool instead of a shell string.
 
 type RunResult = { code: number; stdout: string; stderr: string }
 
@@ -14,8 +12,6 @@ type SpawnOptions = {
 
 function spawnOnce(command: string, args: string[], options: SpawnOptions = {}): Promise<RunResult> {
   return new Promise((resolve) => {
-    // detached makes the child a process-group leader, so abort can close the
-    // apps it opened as well.
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], detached: true })
     let stdout = ""
     let stderr = ""
@@ -67,15 +63,12 @@ function spawnOnce(command: string, args: string[], options: SpawnOptions = {}):
 async function runTp(args: string[], options: SpawnOptions): Promise<RunResult> {
   const direct = await spawnOnce("autonomous-run-tp", args, options)
   if (direct.code !== 127) return direct
-  // Fallback when the console script is not on the server's PATH.
   return spawnOnce("python3", ["-m", "autonomous_ia.run_tp", ...args], options)
 }
 
 export default Plugin.define({
   id: "autonomous-ia.report",
   async setup(ctx) {
-    // The server's working directory is not the project. Pin both folders to
-    // the project location so files never land in the home directory.
     const projectDir = ctx.location.directory
 
     await ctx.tool.transform((editor) => {

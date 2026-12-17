@@ -23,10 +23,10 @@ import hashlib
 import os
 import re
 import shutil
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from subprocess import DEVNULL
 
 from . import status
 from .process import run
@@ -139,7 +139,6 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         status.finish_on_exit("The build stopped before it finished")
         status.update("working", "Building the PDF and Word files")
 
-    # Lint the report source. Warn by default, block only in strict mode.
     from .report_lint import check, lint_file
 
     lint_mode = check()
@@ -151,16 +150,13 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
                 sys.exit(f"build-report: {report}")
             print(f"warning: {report}", file=sys.stderr)
 
-    # Default output directory: output/ in the current directory
     if output_dir is None:
         output_dir = Path.cwd() / "output"
     else:
         output_dir = Path(output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Output name. With `name`, one file per report, replaced on each run.
-    # Without it, a unique name per run: <stem>-<timestamp>.
-    stem = source.stem  # e.g., "rapport" or "tp3-base-de-donnees"
+    stem = source.stem
     if name:
         docx_name = f"{name}.docx"
         pdf_name = f"{name}.pdf"
@@ -183,7 +179,7 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
                     say(f"  $ {capture}")
                 kwargs = {"cwd": directory, "check": True}
                 if quiet:
-                    kwargs["stdout"] = subprocess.DEVNULL
+                    kwargs["stdout"] = DEVNULL
                 run([str(capture)], **kwargs)
         else:
             say("  capture.sh exists but is not executable, skipping (chmod +x capture.sh)")
@@ -201,7 +197,6 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         say("  none" if not removed else f"  {len(removed)} removed")
 
     if not dry_run:
-        # Evidence gate: a rejected, synthetic, or unproven figure must never reach the report.
         problems = _evidence_problems(directory, figures)
         if problems:
             sys.exit("build-report: evidence rejected:\n  " + "\n  ".join(problems))
@@ -220,11 +215,8 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         say(f"  would run md2pdf -> {pdf_name}")
         return
 
-    # Build in source directory first
     docx_src = directory / "rapport.docx"
     pdf_src = directory / "rapport.pdf"
-    # Pandoc reads `: caption` below a table. The source uses the attr_list
-    # form that the PDF renderer understands, so hand pandoc a converted copy.
     pandoc_src = directory / "rapport.pandoc.md"
     content = re.sub(
         r'\{:\s*caption="([^"]*)"\s*\}',
@@ -254,11 +246,9 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
             pandoc_src.unlink(missing_ok=True)
         convert(str(source), str(pdf_src))
 
-        # Copy to output_dir with unique names
         shutil.copy2(docx_src, docx_dst)
         shutil.copy2(pdf_src, pdf_dst)
     finally:
-        # Storage rule: no PDF or DOCX stays in the source folder.
         docx_src.unlink(missing_ok=True)
         pdf_src.unlink(missing_ok=True)
 

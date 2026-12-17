@@ -1,10 +1,10 @@
 import os
 import re
-import subprocess
 import time
 import zlib
 from datetime import date
 from pathlib import Path
+from subprocess import run as subprocess_run
 
 import pytest
 
@@ -128,7 +128,6 @@ def test_report_md_omits_wait_steps():
         "2026-12-01",
     )
     assert "Attendre" not in md
-    # open is step 1, the capture is step 2 (the wait is dropped).
     assert "### Étape 1 : ouverture" in md
     assert "### Étape 2 : capture" in md
 
@@ -143,7 +142,6 @@ def test_pdf_has_no_producer_metadata(tmp_path):
     out = tmp_path / "r.pdf"
     report.convert(str(md), str(out))
 
-    # The producer name lives in a compressed object stream.
     decompressed = b""
     for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", out.read_bytes(), re.DOTALL):
         try:
@@ -286,7 +284,7 @@ def test_capture_script_closes_the_app_when_a_step_fails(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     script.chmod(0o755)
-    proc = subprocess.run(  # nosemgrep - runs the generated test script
+    proc = subprocess_run(
         [str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=30, check=False
     )
     assert proc.returncode != 0
@@ -303,7 +301,7 @@ def test_capture_script_quotes_the_app_name():
     script = run_tp.generate_capture_sh(
         [{"action": "capture", "app": app, "name": "fig"}], False, 1
     )
-    assert "touch /tmp/pwned" in script  # only as one quoted argument
+    assert "touch /tmp/pwned" in script
     assert f'autonomous-shot --auto {run_tp.shlex.quote(app)} fig' in script
 
 

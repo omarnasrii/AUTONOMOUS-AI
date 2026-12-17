@@ -61,7 +61,7 @@ def install_signal_handlers(guard: StopGuard) -> dict[int, Any]:
         try:
             previous[sig] = signal.getsignal(sig)
             signal.signal(sig, handler)
-        except ValueError:  # not the main thread
+        except ValueError:
             pass
     return previous
 
@@ -70,5 +70,5 @@ def restore_signal_handlers(previous: dict[int, Any]) -> None:
     for sig, handler in previous.items():
         try:
             signal.signal(sig, handler)
-        except ValueError:  # not the main thread
+        except ValueError:
             pass

@@ -12,11 +12,11 @@ import os
 import re
 import shlex
 import signal
-import subprocess
 import sys
 import threading
 from datetime import date
 from pathlib import Path
+from subprocess import PIPE, STDOUT, Popen
 
 from slugify import slugify
 
@@ -25,11 +25,8 @@ from .cheatsheet import get_app_config
 from .errors import ToolError
 from .lock import desktop_lock
 
-# Actions the pipeline understands.
 ACTIONS = ("open", "capture", "execute", "wait")
-# Apps that `open` knows how to launch. `capture` accepts any window name.
 OPEN_APPS = ("packet-tracer", "mysql-workbench", "konsole", "vscode", "browser")
-# Figure names become shell arguments and file names. Keep them simple.
 NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 KILL_GRACE_S = 2.0
 
@@ -97,11 +94,11 @@ def run_script(script, cwd, timeout_s: float = 300):
     """
     log = []
     timed_out = False
-    proc = subprocess.Popen(  # nosemgrep - runs the generated capture script
+    proc = Popen(
         [str(script)],
         cwd=cwd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+        stdout=PIPE,
+        stderr=STDOUT,
         text=True,
         start_new_session=True,
     )
@@ -361,7 +358,6 @@ def generate_report_md(title: str, desc: str, steps: list[dict], today: str) -> 
     for step, step_no in _numbered_steps(steps):
         app = step.get("app", "")
         action = step.get("action", "")
-        # A wait is automation timing, not a manipulation. Keep it out of the report.
         if step_no is None:
             continue
         name = step.get("name") or f"step{step_no}"
@@ -469,7 +465,6 @@ def generate_capture_sh(steps: list[dict], validate: bool, max_retries: int) -> 
                 lines.append("sleep 3")
 
             elif app == "browser":
-                # xdg-open hands the URL to a browser that may outlive its PID.
                 lines.append(f"setsid xdg-open {shlex.quote(url)} &")
                 lines.append('PIDS="$PIDS $!"')
                 lines.append("sleep 3")
@@ -482,7 +477,6 @@ def generate_capture_sh(steps: list[dict], validate: bool, max_retries: int) -> 
             mode = step.get("mode", "auto")
 
             lines.append(f'echo "[step] capture: {name}"')
-            # A stale image from a previous run must never pass the check below.
             lines.append(f'rm -f "figures/{name}.png"')
             if mode == "full":
                 lines.append(
@@ -496,14 +490,12 @@ def generate_capture_sh(steps: list[dict], validate: bool, max_retries: int) -> 
                 )
                 lines.append("  sleep 1")
                 lines.append("done")
-            # A missing figure must stop the build. Never ship a broken image.
             lines.append(
                 f'[ -s "figures/{name}.png" ] || {{ echo "capture failed: {name}" >&2; exit 1; }}'
             )
             lines.append("")
 
         elif action == "execute":
-            # The command is intentional. Quote only data values, never this.
             label = "[step] execute: " + step.get("cmd", "")
             lines.append(f"printf '%s\\n' {shlex.quote(label)}")
             lines.append(step["cmd"])

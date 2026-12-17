@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# install.sh - install system deps + Python package.
 set -euo pipefail
 
 if command -v dnf >/dev/null; then

@@ -6,10 +6,11 @@ import importlib.util
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from subprocess import SubprocessError
+from subprocess import run as subprocess_run
 
 from . import status
 from .cheatsheet import cheatsheet_path, load_cheatsheet
@@ -26,12 +27,12 @@ def _module(name: str) -> bool:
 
 def _service_active(unit: str) -> bool:
     try:
-        proc = subprocess.run(
+        proc = subprocess_run(
             ["systemctl", "--user", "is-active", "--quiet", unit],
             capture_output=True, check=False, timeout=5,
         )
         return proc.returncode == 0
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, SubprocessError):
         return False
 
 
@@ -84,7 +85,7 @@ def _check_report_tools(add):
             problem = ocr_problem("tesseract")
             tesseract_ok = problem is None
             ocr_detail = problem or "tesseract works"
-        except Exception as exc:  # noqa: BLE001 - report the check failure
+        except Exception as exc:
             ocr_detail = f"tesseract check failed: {exc}"
     add("ocr", tesseract_ok, ocr_detail, required=False,
         fix="sudo dnf install tesseract tesseract-langpack-fra")
@@ -111,7 +112,7 @@ def _list_windows():
     try:
         from .backends import atspi
         return atspi.list_windows()
-    except Exception:  # noqa: BLE001 - no accessibility bus means no visible windows
+    except Exception:
         return []
 
 
@@ -130,7 +131,7 @@ def _check_apps(add, apps, windows):
         try:
             from .lifecycle import app_is_open
             summary["open"] = app_is_open(merged)
-        except Exception:  # noqa: BLE001 - a probe failure is reported as unknown
+        except Exception:
             summary["open"] = None
         missing = missing_facts(merged)
         if summary["open"] and windows:
@@ -203,7 +204,7 @@ def _plan_problems(configs, windows):
         try:
             from .lifecycle import app_is_open
             opened = app_is_open(config)
-        except Exception:  # noqa: BLE001 - a probe failure is not an open app
+        except Exception:
             opened = False
         if opened and windows:
             problem = window_problem(config, windows)

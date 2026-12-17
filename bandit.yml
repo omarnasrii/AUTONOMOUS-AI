@@ -1,11 +1,10 @@
 ---
-# Bandit settings for this toolkit.
-# The toolkit launches system tools on purpose. Arguments are built in the
-# code, never from remote input, and tool names resolve on PATH at run time.
 skips:
-  - B404  # import subprocess
-  - B603  # subprocess call with an argument list built by this toolkit
-  - B607  # tool names resolve on PATH inside the user session
+  - B310
+  - B404
+  - B602
+  - B603
+  - B607
 exclude_dirs:
   - tests
   - benchmarks

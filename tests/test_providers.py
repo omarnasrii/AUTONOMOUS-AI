@@ -40,7 +40,7 @@ def test_chat_sends_prompt_and_image(monkeypatch):
         seen["body"] = json.loads(request.data)
         return FakeResponse({"choices": [{"message": {"content": "hi"}}]})
 
-    monkeypatch.setattr(providers.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(providers, "urlopen", fake_urlopen)
     config = providers.Config("http://x/v1", "k", "m")
     answer = providers.chat(config, "look", b"png")
     assert answer == "hi"
@@ -58,7 +58,7 @@ def test_chat_sends_a_plain_string_without_an_image(monkeypatch):
         seen["body"] = json.loads(request.data)
         return FakeResponse({"choices": [{"message": {"content": "ok"}}]})
 
-    monkeypatch.setattr(providers.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(providers, "urlopen", fake_urlopen)
     providers.chat(providers.Config("http://x/v1", "k", "m"), "hello")
     assert seen["body"]["messages"][0]["content"] == "hello"
 
@@ -68,7 +68,7 @@ def test_chat_rejects_a_non_http_url(monkeypatch, url):
     def no_call(*args, **kwargs):
         raise AssertionError("urlopen must not run for a rejected URL")
 
-    monkeypatch.setattr(providers.urllib.request, "urlopen", no_call)
+    monkeypatch.setattr(providers, "urlopen", no_call)
     with pytest.raises(RuntimeError, match="http:// or https://"):
         providers.chat(providers.Config(url, "k", "m"), "hi")
 
@@ -79,7 +79,7 @@ def test_chat_redacts_the_key_from_an_error(monkeypatch):
     def boom(request, timeout):
         raise RuntimeError("failed with super-secret-key-xyz")
 
-    monkeypatch.setattr(providers.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(providers, "urlopen", boom)
     config = providers.Config("http://x/v1", "super-secret-key-xyz", "m")
     with pytest.raises(RuntimeError) as caught:
         providers.chat(config, "hi")

@@ -1,8 +1,9 @@
 """Error detection for GUI automation via Playwright + OCR fallback."""
-import asyncio
 import contextlib
 import re
 import tempfile
+from asyncio import create_subprocess_exec
+from asyncio.subprocess import PIPE
 from pathlib import Path
 
 from playwright.async_api import Page
@@ -11,7 +12,6 @@ from .ocr_ensemble import run_ocr_ensemble_async
 from .patterns import ERROR_PATTERNS
 from .redact import redact
 
-# UI selectors that commonly indicate errors (generic across apps)
 ERROR_SELECTORS = [
     '[role="alert"]', '[role="status"]', '.error', '.alert', '.toast',
     '.notification', '.message.error', '[class*="error"]', '[class*="alert"]',
@@ -19,13 +19,11 @@ ERROR_SELECTORS = [
     '[data-testid*="error"]', '[data-testid*="alert"]',
 ]
 
-# Color-based detection (red text)
 RED_COLOR_PATTERNS = [
     'rgb(255, 0, 0)', 'rgb(220, 53, 69)', '#ff0000', '#dc3545',
     'rgb(255, 69, 58)', '#ff453a',
 ]
 
-# Error taxonomy categories
 ERROR_CATEGORIES = {
     "syntax": [r"syntax error", r"invalid syntax", r"malformed", r"parse error"],
     "connection": [r"connection refused", r"timeout", r"network error", r"unreachable", r"dns"],
@@ -63,7 +61,6 @@ class ErrorDetector:
         errors.extend(await self._check_selectors())
         errors.extend(await self._check_red_colors())
         errors.extend(await self._check_ocr())
-        # Add category to each error
         for error in errors:
             error_text = error.get('text', '') + ' ' + error.get('context', '') + ' ' + error.get('match', '')
             error['category'] = categorize_error(error_text)
@@ -125,7 +122,7 @@ class ErrorDetector:
         try:
             await self.page.screenshot(path=screenshot_path, full_page=True)
             text = await self._ocr_text(screenshot_path)
-        except Exception as exc:  # noqa: BLE001 - a failed OCR check is an error
+        except Exception as exc:
             return [{
                 'source': 'ocr', 'text': f'OCR unavailable: {redact(str(exc))}',
                 'match': '', 'context': '', 'category': 'runtime',
@@ -145,7 +142,7 @@ class ErrorDetector:
         """Check a saved screenshot file for errors via OCR ensemble."""
         try:
             text = await self._ocr_text(screenshot_path)
-        except Exception as exc:  # noqa: BLE001 - a failed OCR check is an error
+        except Exception as exc:
             return [{
                 'source': 'ocr_file', 'text': f'OCR unavailable: {redact(str(exc))}',
                 'match': '', 'context': '', 'file': screenshot_path,
@@ -162,10 +159,10 @@ class ErrorDetector:
         ]
 
     async def _run_tesseract(self, screenshot_path: str) -> str:
-        proc = await asyncio.create_subprocess_exec(  # nosemgrep
+        proc = await create_subprocess_exec(
             self.tesseract_cmd, screenshot_path, '-', '-l', 'eng+fra',
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stdout=PIPE,
+            stderr=PIPE,
         )
         stdout, stderr = await proc.communicate()
         if proc.returncode != 0:

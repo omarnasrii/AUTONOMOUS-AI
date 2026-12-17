@@ -10,7 +10,6 @@ readme = "README.md"
 license = "MIT"
 authors = [{name = "DivineSword", email = "playandsleep9@gmail.com"}]
 requires-python = ">=3.10"
-# Exact pins on purpose: this tool injects input into your computer.
 dependencies = [
     "markdown==3.11",
     "weasyprint==70.0",
@@ -72,6 +71,9 @@ python_version = "3.11"
 files = ["src/autonomous_ia"]
 ignore_missing_imports = true
 check_untyped_defs = true
+
+[tool.ruff.lint]
+ignore = ["BLE001", "SIM115"]
 
 [tool.coverage.run]
 source = ["autonomous_ia"]

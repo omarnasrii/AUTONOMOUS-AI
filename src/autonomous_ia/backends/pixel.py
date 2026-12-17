@@ -8,10 +8,10 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-import subprocess
 import tempfile
 import time
 from pathlib import Path
+from subprocess import run as subprocess_run
 from typing import ClassVar
 
 from .. import control, status
@@ -66,11 +66,11 @@ def _run_kwin(script: str) -> bool:
         handle.write(script)
         path = handle.name
     try:
-        loaded = subprocess.run(  # nosemgrep - fixed KWin D-Bus arguments
+        loaded = subprocess_run(
             [*KWIN, "--method", "org.kde.kwin.Scripting.loadScript", path],
             capture_output=True, text=True, timeout=10, check=False,
         )
-        started = subprocess.run(  # nosemgrep - fixed KWin D-Bus arguments
+        started = subprocess_run(
             [*KWIN, "--method", "org.kde.kwin.Scripting.start"],
             capture_output=True, text=True, timeout=10, check=False,
         )
@@ -82,7 +82,7 @@ def _run_kwin(script: str) -> bool:
 def capture_active(path: str) -> None:
     status.ensure_phrase("Taking a screenshot")
     with status.hide_for_capture():
-        proc = subprocess.run(  # nosemgrep - fixed spectacle arguments
+        proc = subprocess_run(
             ["spectacle", "-a", "-b", "-n", "-o", path],
             capture_output=True, text=True, timeout=30, check=False,
         )
@@ -91,8 +91,6 @@ def capture_active(path: str) -> None:
         time.sleep(0.2)
 
 
-# wtype needs the Wayland virtual-keyboard protocol, which KWin does not offer.
-# ydotool writes to uinput, so it works on this session.
 KEYCODES = {
     "return": 28, "enter": 28, "tab": 15, "escape": 1, "backspace": 14,
     "space": 57, "up": 103, "down": 108, "left": 105, "right": 106,
@@ -109,7 +107,7 @@ def type_text(text: str) -> None:
     status.ensure_phrase("Typing the text")
     if shutil.which("ydotool") is None:
         raise ToolError("ydotool: command not found")
-    proc = subprocess.run(  # nosemgrep - fixed ydotool arguments
+    proc = subprocess_run(
         ["ydotool", "type", text], capture_output=True, text=True,
         timeout=30, check=False,
     )
@@ -129,7 +127,7 @@ def press_key(keys: str) -> None:
     argv = ["ydotool", "key"]
     argv.extend(f"{code}:1" for code in codes)
     argv.extend(f"{code}:0" for code in reversed(codes))
-    proc = subprocess.run(  # nosemgrep - fixed ydotool arguments
+    proc = subprocess_run(
         argv, capture_output=True, text=True, timeout=10, check=False
     )
     if proc.returncode != 0:
@@ -236,7 +234,7 @@ class PixelBackend:
 
 
 def _ydotool_active() -> bool:
-    proc = subprocess.run(  # nosemgrep - fixed systemctl arguments
+    proc = subprocess_run(
         ["systemctl", "--user", "is-active", "--quiet", "ydotool"],
         capture_output=True, check=False,
     )

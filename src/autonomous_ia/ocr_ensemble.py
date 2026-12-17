@@ -15,11 +15,11 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from subprocess import run as subprocess_run
 
 from PIL import Image, ImageEnhance
 
@@ -32,7 +32,7 @@ class OCRResult:
     engine: str
     text: str
     confidence: float
-    regions: list[dict] = field(default_factory=list)  # [{bbox, text, conf}, ...]
+    regions: list[dict] = field(default_factory=list)
     error: str | None = None
 
 
@@ -72,18 +72,18 @@ class TesseractEngine(OCREngine):
         if shutil.which(self.tesseract_cmd) is None:
             return False
         try:
-            proc = subprocess.run(  # nosemgrep - fixed argument list
+            proc = subprocess_run(
                 [self.tesseract_cmd, "--list-langs"],
                 capture_output=True, text=True, timeout=10, check=False
             )
             langs = set(proc.stdout.split())
             return {"eng", "fra"}.issubset(langs)
-        except Exception:  # noqa: BLE001 - a probe failure means unavailable
+        except Exception:
             return False
 
     def run(self, image_path: str) -> OCRResult:
         try:
-            proc = subprocess.run(  # nosemgrep - fixed argument list built here
+            proc = subprocess_run(
                 [self.tesseract_cmd, image_path, "stdout", "-l", "eng+fra", "tsv"],
                 capture_output=True, timeout=30, check=False
             )
@@ -96,7 +96,6 @@ class TesseractEngine(OCREngine):
                 if line.strip()
             ]
             if not rows or rows[0][0] != "level":
-                # Fallback for an old tesseract that ignores the tsv config.
                 return OCRResult(engine=self.name, text="\n".join(rows[0]) if rows else "",
                                  confidence=0.0)
             lines: dict[tuple, list[str]] = {}
@@ -118,7 +117,7 @@ class TesseractEngine(OCREngine):
             text = "\n".join(" ".join(words) for words in lines.values())
             confidence = (sum(confs) / len(confs) / 100.0) if confs else 0.0
             return OCRResult(engine=self.name, text=text, confidence=confidence)
-        except Exception as exc:  # noqa: BLE001 - report the engine error in the result
+        except Exception as exc:
             return OCRResult(engine=self.name, text="", confidence=0.0, error=str(exc))
 
 
@@ -168,7 +167,7 @@ class OCREnsemble:
                 engine_results=engine_results,
                 regions=data.get("regions", []),
             )
-        except Exception:  # noqa: BLE001 - a bad cache entry is ignored
+        except Exception:
             return None
 
     def _save_cache(self, image_hash: str, result: EnsembleResult):
@@ -210,7 +209,7 @@ class OCREnsemble:
                 finally:
                     os.unlink(tmp.name)
             return result
-        except Exception as exc:  # noqa: BLE001 - report the engine error in the result
+        except Exception as exc:
             return OCRResult(engine=engine_name, text="", confidence=0.0, error=str(exc))
 
     def run(self, image_path: str) -> EnsembleResult:

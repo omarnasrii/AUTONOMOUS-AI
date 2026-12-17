@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import importlib
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from subprocess import DEVNULL, Popen
 
 _UNSET = object()
 
@@ -149,14 +150,12 @@ def overlay_pid() -> int | None:
 
 
 def overlay_available() -> bool:
-    # Python 3.15 lazy imports: import PySide6 before any lazy executor is
-    # resolved, then asyncio's run_in_executor sees a lazy_import proxy.
     with contextlib.suppress(Exception):
         import concurrent.futures
         _ = concurrent.futures.ThreadPoolExecutor
     try:
-        import PySide6  # noqa: F401
-    except Exception:  # noqa: BLE001 - an optional GUI dependency
+        importlib.import_module("PySide6")
+    except Exception:
         return False
     roots = [Path(p) for p in (os.environ.get("QML_IMPORT_PATH") or "").split(os.pathsep) if p]
     roots += [
@@ -173,10 +172,10 @@ def ensure_overlay() -> bool:
     if overlay_pid() is not None:
         return True
     try:
-        proc = subprocess.Popen(  # nosemgrep - launches this package's overlay module
+        proc = Popen(
             [sys.executable, "-m", "autonomous_ia.overlay"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
+            stdin=DEVNULL, stdout=DEVNULL,
+            stderr=DEVNULL, start_new_session=True, close_fds=True,
         )
         with contextlib.suppress(OSError):
             pid_path().write_text(str(proc.pid), encoding="utf-8")

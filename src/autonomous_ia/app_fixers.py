@@ -35,7 +35,6 @@ class AppFixer:
     def _register_generic_strategies(self):
         """Register generic fix strategies (work on any web/Electron app)."""
 
-        # 1. Dismiss error dialog (highest priority - blocks everything)
         self.register(FixStrategy(
             name="dismiss_dialog",
             patterns=[r'dialog', r'alert', r'popup', r'confirm', r'modal'],
@@ -43,7 +42,6 @@ class AppFixer:
             priority=100
         ))
 
-        # 2. Retry with delay (for transient errors)
         self.register(FixStrategy(
             name="retry_with_delay",
             patterns=[r'timeout', r'connection refused', r'temporarily unavailable', r'try again', r'network error'],
@@ -51,7 +49,6 @@ class AppFixer:
             priority=50
         ))
 
-        # 3. Reload page (for stale state)
         self.register(FixStrategy(
             name="reload_page",
             patterns=[r'stale', r'outdated', r'refresh', r'reload', r'session expired'],
@@ -59,7 +56,6 @@ class AppFixer:
             priority=40
         ))
 
-        # 4. Clear and re-type input (for syntax/invalid input)
         self.register(FixStrategy(
             name="clear_retype_input",
             patterns=[r'syntax error', r'invalid input', r'invalid syntax', r'malformed', r'bad request'],
@@ -69,7 +65,6 @@ class AppFixer:
 
     def _register_app_generic_strategies(self):
         """Register app-specific but PORTABLE fixers (no machine config)."""
-        # MySQL Workbench generic fixes (work on any instance)
         self.register(FixStrategy(
             name="mysql_use_database",
             patterns=[r'no database selected', r'unknown database', r'database.*not selected', r'no default schema'],
@@ -84,7 +79,6 @@ class AppFixer:
             priority=200
         ))
 
-        # Packet Tracer generic fixes (if Electron-based)
         self.register(FixStrategy(
             name="pt_reconnect_device",
             patterns=[r'device.*not connected', r'link down', r'interface.*down', r'no route'],
@@ -114,12 +108,11 @@ class AppFixer:
                     print(f"  Applying fix: {strategy.name}")
                     await strategy.func(self.page, errors)
                     applied.append(strategy.name)
-                    await asyncio.sleep(1)  # Wait for fix to take effect
-                except Exception as exc:  # noqa: BLE001 - a fix must never stop the loop
+                    await asyncio.sleep(1)
+                except Exception as exc:
                     print(f"  Fix {strategy.name} failed: {exc}")
         return applied
 
-    # --- Generic fix implementations ---
 
     async def _dismiss_dialog(self, page: Page, errors: list[dict]):
         """Try to dismiss any open dialog."""
@@ -133,14 +126,13 @@ class AppFixer:
             'button:has-text("OK")',
             'button:has-text("Close")',
         ]:
-            with contextlib.suppress(Exception):  # A missing button is normal.
+            with contextlib.suppress(Exception):
                 btn = await page.query_selector(selector)
                 if btn:
                     await btn.click()
                     await asyncio.sleep(0.5)
                     print(f"    Dismissed dialog via {selector}")
                     return
-        # Fallback: Escape key
         await page.keyboard.press('Escape')
         await asyncio.sleep(0.5)
         print("    Sent Escape to dismiss dialog")
@@ -158,7 +150,7 @@ class AppFixer:
 
     async def _clear_retype_input(self, page: Page, errors: list[dict]):
         """Clear focused input."""
-        with contextlib.suppress(Exception):  # No focused input is normal.
+        with contextlib.suppress(Exception):
             focused = await page.evaluate('() => document.activeElement')
             if focused:
                 await page.keyboard.press('Control+a')
@@ -167,7 +159,6 @@ class AppFixer:
                 await asyncio.sleep(0.1)
                 print("    Cleared focused input")
 
-    # --- App-specific generic fixers (portable) ---
 
     async def _mysql_fix_use_database(self, page: Page, errors: list[dict]):
         """Execute USE statement in MySQL Workbench editor."""
@@ -186,7 +177,6 @@ class AppFixer:
             await page.keyboard.press('Delete')
             await page.keyboard.type(f'USE {db_name};')
             await asyncio.sleep(0.3)
-            # Try Execute All
             exec_all: Any = await page.query_selector('[role="button"]:has-text("Execute All")')
             if not exec_all:
                 exec_all = await page.query_selector('svg[data-icon="bolt"]')
@@ -207,7 +197,6 @@ class AppFixer:
     async def _pt_reconnect_device(self, page: Page, errors: list[dict]):
         """Packet Tracer: try to reconnect device/link."""
         print("    Fixing: Device/link down -> attempting reconnect")
-        # Generic: look for connect/power buttons
         for selector in [
             'button:has-text("Power On")',
             'button:has-text("Connect")',
@@ -215,7 +204,7 @@ class AppFixer:
             '[aria-label*="Power"]',
             '[aria-label*="Connect"]',
         ]:
-            with contextlib.suppress(Exception):  # A missing button is normal.
+            with contextlib.suppress(Exception):
                 btn = await page.query_selector(selector)
                 if btn:
                     await btn.click()
@@ -260,6 +249,6 @@ def fix_native_atspi(app_name: str, category: str | None = None, screenshot=None
         return None
     try:
         atspi._click_node(node)
-    except Exception:  # noqa: BLE001 - a failed optional fix changes nothing
+    except Exception:
         return None
     return f"atspi:{node.name or 'button'}"

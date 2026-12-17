@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# term2img - render captured text output as a terminal-style PNG.
-# Usage: term2img <input.txt> <output.png> ["command label"]
 set -euo pipefail
 
 in="${1:?usage: term2img input.txt output.png [label]}"
@@ -28,6 +26,5 @@ pre{margin:0;padding:14px 16px;color:#c9d1d9;font-size:14px;line-height:1.45;
 PY
 
 wkhtmltoimage --quiet --width "$width" "$tmp" "$out"
-# lossless recompress: wkhtmltoimage writes poorly-compressed PNGs (~20x larger)
 magick mogrify -strip -define png:compression-level=9 "$out"
 echo "wrote $out"

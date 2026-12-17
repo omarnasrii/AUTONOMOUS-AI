@@ -8,9 +8,9 @@ from __future__ import annotations
 import base64
 import json
 import os
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from .redact import redact
 
@@ -45,19 +45,18 @@ def chat(config: Config, prompt: str, image: bytes | None = None,
                 "url": "data:image/png;base64," + base64.b64encode(image).decode()
             }},
         ]}]
-    parsed = urllib.parse.urlparse(config.url)
+    parsed = urlparse(config.url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise RuntimeError("model URL must start with http:// or https://")
     payload = {"model": config.model, "messages": messages}
-    request = urllib.request.Request(
+    request = Request(
         f"{config.url}/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {config.key}"},
     )
     try:
-        # The scheme check above rejects local file paths.
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310  # nosemgrep
+        with urlopen(request, timeout=timeout) as response:
             data = json.load(response)
-    except Exception as exc:  # noqa: BLE001 - any transport failure gets a redacted message
+    except Exception as exc:
         raise RuntimeError(redact(f"model request failed: {exc}")) from None
     return data["choices"][0]["message"]["content"]

@@ -36,7 +36,7 @@ def run_task(name: str, task, runs: int, work_root: Path) -> dict:
                 "seconds": round(time.monotonic() - started, 2),
                 "info": info,
             })
-        except Exception as exc:  # noqa: BLE001 - a failed task is a result, not a crash
+        except Exception as exc:
             details.append({
                 "ok": False,
                 "seconds": round(time.monotonic() - started, 2),

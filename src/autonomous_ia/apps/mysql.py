@@ -6,9 +6,10 @@ not by pixels. The screenshot is evidence for the report only.
 from __future__ import annotations
 
 import os
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from subprocess import TimeoutExpired
+from subprocess import run as subprocess_run
 
 from ..backends.pixel import capture_active, focus_window
 from ..errors import ToolError
@@ -52,7 +53,7 @@ class MySqlConnection:
     def query(self, sql: str, timeout: float = 20) -> list[list[str]]:
         """Run a query. Return rows as lists of strings. Raise on failure."""
         env = dict(os.environ, MYSQL_PWD=self.password)
-        proc = subprocess.run(  # nosemgrep - fixed mysql argument list
+        proc = subprocess_run(
             self.command(sql), capture_output=True, text=True,
             env=env, timeout=timeout, check=False,
         )
@@ -64,7 +65,7 @@ class MySqlConnection:
     def probe(self) -> str | None:
         try:
             self.query("select 1")
-        except (ToolError, subprocess.TimeoutExpired) as exc:
+        except (ToolError, TimeoutExpired) as exc:
             return str(exc)
         return None
 

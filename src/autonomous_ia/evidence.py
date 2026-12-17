@@ -46,7 +46,6 @@ class EvidenceRecord:
     checks: list[Check] = field(default_factory=list)
     verdict: str = "fail"
     reasons: list[str] = field(default_factory=list)
-    # New fields for enhanced tracking
     error_category: str | None = None
     fixes_applied: list[str] = field(default_factory=list)
     retry_count: int = 0

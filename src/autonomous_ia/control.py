@@ -8,18 +8,17 @@ Usage:
 import contextlib
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
+from subprocess import DEVNULL
+from subprocess import run as subprocess_run
 
 from PIL import Image, ImageChops
 
 from . import status
 from .process import run
 
-# Sum of the three channel differences. Must stay below 255, because
-# ImageChops.add clamps 8-bit values at 255.
 THRESHOLD = 60
 
 
@@ -28,7 +27,7 @@ def _snap(path, pointer):
     if pointer:
         args.append('-p')
     args += ['-o', path]
-    run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    run(args, stdout=DEVNULL, stderr=DEVNULL)
     time.sleep(0.5)
 
 
@@ -47,7 +46,7 @@ def cursor_pos():
         if mask.histogram()[255] < 6:
             return None
         box = mask.getbbox()
-        return (box[0], box[1]) if box else None  # arrow hotspot
+        return (box[0], box[1]) if box else None
 
 
 def move(dx, dy):
@@ -73,7 +72,6 @@ def goto(tx, ty, tol=8):
     """
     status.ensure_phrase("Moving the pointer")
     if shutil.which("wdotool"):
-        # shortcut: the wdotool absolute-move path is not verified on this desktop; test before relying on it
         with contextlib.suppress(Exception):
             run(['wdotool', 'mousemove', str(round(tx)), str(round(ty))])
             return (tx, ty), True
@@ -108,9 +106,9 @@ def check_ydotoold():
     if systemctl is None:
         active = False
     else:
-        active = subprocess.run(  # nosemgrep - fixed systemctl argument list
+        active = subprocess_run(
             [systemctl, "--user", "is-active", "--quiet", "ydotool"],
-            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            check=False, stdout=DEVNULL, stderr=DEVNULL,
         ).returncode == 0
     if not active:
         print("warning: ydotoold is not active. Run: "

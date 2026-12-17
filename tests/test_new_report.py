@@ -17,7 +17,6 @@ def test_main_creates_report_and_capture(tmp_path, monkeypatch):
     md = list(tmp_path.glob("tp-1-*.md"))
     assert len(md) == 1
     text = md[0].read_text(encoding="utf-8")
-    # Title is now JSON-escaped (quoted)
     assert "title: \"TP 1\"" in text
 
     capture = list(tmp_path.glob("tp-1-*-capture.sh"))

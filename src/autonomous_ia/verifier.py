@@ -10,8 +10,9 @@ import contextlib
 import hashlib
 import os
 import shutil
-import subprocess
 from pathlib import Path
+from subprocess import TimeoutExpired
+from subprocess import run as subprocess_run
 
 from PIL import Image, ImageStat
 
@@ -23,10 +24,8 @@ OCR_LANGS = "eng+fra"
 DEFAULT_MIN_WIDTH = 200
 DEFAULT_MIN_HEIGHT = 120
 
-# Global OCR ensemble instance (lazy initialization)
 _OCR_ENSEMBLE: OCREnsemble | None = None
 
-# Visual regression baseline cache
 _VISUAL_BASELINE_DIR = Path.home() / ".cache" / "autonomous-ia" / "visual-baselines"
 
 
@@ -39,14 +38,14 @@ def ocr_problem(tesseract_cmd: str = "tesseract") -> str | None:
     if shutil.which(tesseract_cmd) is None:
         return f"{tesseract_cmd} not found. Install tesseract."
     try:
-        proc = subprocess.run(  # nosemgrep - tesseract runs with a fixed argument list
+        proc = subprocess_run(
             [tesseract_cmd, "--list-langs"],
             capture_output=True,
             text=True,
             timeout=10,
             check=False,
         )
-    except (subprocess.TimeoutExpired, OSError) as exc:
+    except (TimeoutExpired, OSError) as exc:
         return f"tesseract failed: {exc}"
     langs = set(proc.stdout.split())
     missing = {"eng", "fra"} - langs
@@ -70,7 +69,7 @@ def _vlm_ocr(path: str | Path) -> str | None:
     try:
         from . import vision
         return vision.read_text(path)
-    except Exception:  # noqa: BLE001 - an optional call changes nothing on failure
+    except Exception:
         return None
 
 
@@ -90,7 +89,6 @@ def _ocr_text_cache_path(
 
 
 def _ocr_text_uncached(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
-    # Try ensemble first
     with contextlib.suppress(Exception):
         ensemble = _get_ensemble()
         if ensemble.available_engines:
@@ -103,18 +101,17 @@ def _ocr_text_uncached(path: str | Path, tesseract_cmd: str = "tesseract") -> st
                     if extra and extra.casefold() not in text.casefold():
                         text = text + "\n" + extra
                 return text
-    # Fallback to tesseract
     problem = ocr_problem(tesseract_cmd)
     if problem:
         raise RuntimeError(problem)
     try:
-        proc = subprocess.run(  # nosemgrep - fixed tesseract argument list
+        proc = subprocess_run(
             [tesseract_cmd, str(path), "-", "-l", OCR_LANGS],
             capture_output=True,
             timeout=30,
             check=False,
         )
-    except (subprocess.TimeoutExpired, OSError) as exc:
+    except (TimeoutExpired, OSError) as exc:
         raise RuntimeError(f"tesseract failed: {exc}") from exc
     return proc.stdout.decode("utf-8", errors="ignore")
 
@@ -157,11 +154,9 @@ def _ssim_compare(img1: Image.Image, img2: Image.Image) -> float:
             'Install it with: pip install -e ".[capture]"'
         ) from exc
 
-    # Convert to grayscale arrays
     arr1 = np.array(img1.convert("L"), dtype=np.float32)
     arr2 = np.array(img2.convert("L"), dtype=np.float32)
 
-    # Resize to match if different sizes
     if arr1.shape != arr2.shape:
         from PIL import Image as PILImage
         img2_resized = img2.resize(img1.size, PILImage.Resampling.LANCZOS)
@@ -216,7 +211,6 @@ def check_visual_regression(
     baseline_path = baseline_dir / f"{baseline_name}.png"
 
     if not baseline_path.exists():
-        # No baseline - save current as baseline and pass
         import shutil
         shutil.copy2(current_path, baseline_path)
         return True, 1.0, "baseline created"
@@ -225,13 +219,11 @@ def check_visual_regression(
         with Image.open(current_path) as current_source, Image.open(baseline_path) as baseline_source:
             current_img = current_source.copy()
             baseline_img = baseline_source.copy()
-            # Apply masks if provided
             if mask_regions:
                 from PIL import ImageDraw
                 draw_current = ImageDraw.Draw(current_img)
                 draw_baseline = ImageDraw.Draw(baseline_img)
                 for x, y, w, h in mask_regions:
-                    # Fill with neutral gray
                     draw_current.rectangle([x, y, x + w, y + h], fill=(128, 128, 128))
                     draw_baseline.rectangle([x, y, x + w, y + h], fill=(128, 128, 128))
 
@@ -244,13 +236,13 @@ def check_visual_regression(
                 if diff is not None:
                     reason += f" (diff: {diff})"
             return passed, score, reason
-    except Exception as exc:  # noqa: BLE001 - report the failed check
+    except Exception as exc:
         return False, 0.0, f"visual regression check failed: {exc}"
 
 
 def check_roi_ocr(
     path: str | Path,
-    roi: tuple[int, int, int, int],  # x, y, w, h
+    roi: tuple[int, int, int, int],
     expected_text: str | None = None,
     forbidden_patterns: list[str] | None = None,
 ) -> tuple[bool, str, str | None]:
@@ -295,7 +287,7 @@ def check_roi_ocr(
                     return False, text, f"forbidden pattern found in ROI: {pattern}"
 
         return True, text, None
-    except Exception as exc:  # noqa: BLE001 - report the failed check
+    except Exception as exc:
         return False, "", f"ROI OCR failed: {exc}"
 
 
@@ -327,7 +319,6 @@ def verify(
         if not passed and reason:
             reasons.append(reason)
 
-    # 1. The file exists and decodes.
     valid = path.is_file() and path.stat().st_size > 0
     image = None
     if valid:
@@ -336,7 +327,7 @@ def verify(
                 probe.verify()
             with Image.open(path) as image_file:
                 image = image_file.convert("RGB")
-        except Exception as exc:  # noqa: BLE001 - Pillow raises several error types
+        except Exception as exc:
             valid = False
             add("file_valid", False, str(path), f"invalid image: {exc}")
     if not checks:
@@ -344,7 +335,6 @@ def verify(
     if not valid or image is None:
         return Verdict("fail", checks, reasons)
 
-    # 2. Size. A cropped title bar or a thumbnail is not proof.
     width, height = image.size
     large = width >= min_width and height >= min_height
     add(
@@ -354,7 +344,6 @@ def verify(
         None if large else f"image is too small: {width}x{height}",
     )
 
-    # 3. Not blank. A flat frame proves nothing.
     stddev = ImageStat.Stat(image).stddev
     spread = sum(stddev) / len(stddev)
     not_blank = spread >= 1.0
@@ -365,7 +354,6 @@ def verify(
         None if not_blank else "image is blank or nearly blank",
     )
 
-    # 4. The requested checks.
     app_text = text.strip() if isinstance(text, str) and text.strip() else None
     ocr_value = None
     for assertion in assertions:
@@ -405,7 +393,6 @@ def verify(
                     None if not hits else f"error phrase found: {', '.join(hits[:5])}",
                 )
         elif kind == "visual_regression":
-            # value: {"baseline": "name", "threshold": 0.95, "mask_regions": [[x,y,w,h],...]}
             if isinstance(value, dict):
                 baseline = value.get("baseline", "default")
                 threshold = value.get("threshold", 0.95)
@@ -417,7 +404,6 @@ def verify(
             passed, score, reason = check_visual_regression(path, baseline, threshold, mask_regions)
             add("visual_regression", passed, f"SSIM={score:.4f}", reason)
         elif kind == "roi_ocr":
-            # value: {"roi": [x,y,w,h], "expected": "text", "forbidden": ["pattern1", "pattern2"]}
             if not isinstance(value, dict):
                 add("roi_ocr", False, None, "roi_ocr needs a dict value")
                 continue
