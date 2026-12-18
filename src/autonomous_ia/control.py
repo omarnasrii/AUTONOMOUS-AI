@@ -62,6 +62,19 @@ def click():
     run(['ydotool', 'click', '0xC0'])
 
 
+def drag(x1, y1, x2, y2):
+    """Press at (x1, y1), move to (x2, y2), and release the pointer."""
+    status.ensure_phrase("Dragging")
+    goto(x1, y1)
+    run(['ydotool', 'click', '0x40'])
+    try:
+        time.sleep(0.1)
+        move(x2 - x1, y2 - y1)
+        time.sleep(0.1)
+    finally:
+        run(['ydotool', 'click', '0x80'])
+
+
 def goto(tx, ty, tol=8):
     """Move the pointer to (tx, ty). Return (position, ok).
 

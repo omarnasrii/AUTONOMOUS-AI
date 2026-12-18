@@ -13,6 +13,7 @@ WRAPPERS = {
     "tp": "_tp",
     "plan": "_planner",
     "autonomous": "_registry",
+    "mcp": "_mcp_server",
 }
 
 

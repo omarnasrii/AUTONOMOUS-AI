@@ -23,6 +23,7 @@ class FakeBackend:
         Capability.KEYBOARD,
         Capability.WINDOWS,
         Capability.TEXT,
+        Capability.GESTURE,
     }
 
     def __init__(self, states: list[str], probe_ok: bool = True, probe_reason: str = ""):

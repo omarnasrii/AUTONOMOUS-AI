@@ -20,7 +20,7 @@ from .backends.registry import select
 from .errors import ValidationError
 from .launcher import HostLauncher, LaunchRecord, is_alive
 from .stop import StopGuard
-from .verifier import verify
+from .verifier import ocr_text, verify
 
 
 @dataclass
@@ -109,6 +109,19 @@ class Session:
         if not verdict.passed:
             raise ValidationError(f"{name}: " + "; ".join(verdict.reasons))
         return path, verdict
+
+    def visible_text(self) -> str:
+        """Read the app text. Fall back to OCR when no text backend exists."""
+        try:
+            observation = self.observe({Capability.TEXT})
+        except BackendError:
+            observation = self.observe({Capability.SCREENSHOT})
+        text = (observation.text or "").strip()
+        if text:
+            return text
+        if observation.screenshot is None:
+            return ""
+        return ocr_text(observation.screenshot)
 
     def use_app(self, app: str | None) -> None:
         if not self.configs:

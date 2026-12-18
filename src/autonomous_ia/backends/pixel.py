@@ -94,6 +94,7 @@ def capture_active(path: str) -> None:
 KEYCODES = {
     "return": 28, "enter": 28, "tab": 15, "escape": 1, "backspace": 14,
     "space": 57, "up": 103, "down": 108, "left": 105, "right": 106,
+    "pageup": 104, "pagedown": 109,
     "=": 13, "+": 13, "-": 12, ".": 52, "/": 53, ";": 39, "'": 40,
     "ctrl": 29, "shift": 42, "alt": 56,
     "a": 30, "b": 48, "c": 46, "d": 32, "e": 18, "f": 33, "g": 34, "h": 35,
@@ -138,7 +139,7 @@ class PixelBackend:
     name = "pixel"
     capabilities: ClassVar[set[Capability]] = {
         Capability.SCREENSHOT, Capability.POINTER,
-        Capability.KEYBOARD, Capability.WINDOWS,
+        Capability.KEYBOARD, Capability.WINDOWS, Capability.GESTURE,
     }
 
     def __init__(self, window_class: str, caption: str | None = None,
@@ -193,7 +194,7 @@ class PixelBackend:
         )
 
     def act(self, action: Action) -> ActionResult:
-        if action.kind in ("click", "type", "key"):
+        if action.kind in ("click", "type", "key", "drag"):
             self._require_input()
         if action.kind == "focus":
             self.focus()
@@ -222,6 +223,11 @@ class PixelBackend:
                 press_key(action.value or "Return")
             except ToolError as exc:
                 raise BackendError(str(exc)) from exc
+        elif action.kind == "drag":
+            if None in (action.x, action.y, action.x2, action.y2):
+                raise BackendError("drag needs start and end coordinates")
+            self.focus()
+            control.drag(action.x, action.y, action.x2, action.y2)
         elif action.kind == "wait":
             time.sleep(action.timeout_s)
             return ActionResult(True, self._observe(focus=True))

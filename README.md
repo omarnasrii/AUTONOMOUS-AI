@@ -146,7 +146,8 @@ you need one specific step:
 | Legacy one-command | `autonomous-run-tp --title ... --steps '[...]'` | [run-tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/run-tp/) |
 
 The plan rules stay short: every capture needs a unique simple `name` and at
-least one `expect` check, and every consigne needs at least one evidence figure.
+least one `expect` check. Every consigne needs at least one evidence figure or
+a `verify` step.
 Read [task](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/task/),
 [tp](https://omarnasrii.github.io/AUTONOMOUS-AI/scripts/tp/), and
 [Evidence and lint](https://omarnasrii.github.io/AUTONOMOUS-AI/evidence/).
@@ -231,7 +232,8 @@ Read [Safety](https://omarnasrii.github.io/AUTONOMOUS-AI/safety/) and
 | `autonomous-tp author --plan plan.json --report DIR` | Write `rapport.md` from verified evidence. |
 | `autonomous-tp replay --run DIR/run.json --report DIR` | Re-check the figure hashes of a run. |
 | `autonomous-tp lint --report DIR` | Report violations as JSON. |
-| `autonomous-plan --goal "..." --app <name>` | Light model loop on the shared controller. |
+| `autonomous-plan --goal "..." --app <name>` | Light model loop on the shared controller. Supports `--dry-run`, `--save-plan`, `--window-only`, and `--mask`. |
+| `autonomous-mcp` | Serve `observe`, `run_goal`, `status`, `stop`, and `save_plan` over MCP on stdio. |
 
 Add `--allow-destructive` to `autonomous task`, `autonomous-tp run`, or
 `autonomous-plan` to allow actions that the safety check refuses.
@@ -395,6 +397,7 @@ src/autonomous_ia/
 ├── tp.py            plan pipeline: validate, run, author, replay, lint
 ├── plan.py          plan schema and validation
 ├── planner.py       light model planning loop (autonomous-plan)
+├── mcp_server.py    MCP stdio server for the planner tools (autonomous-mcp)
 ├── session.py       one run: deadline, stop guard, backend, captures, cleanup
 ├── controller.py    action budget, retries, stop and safety checks
 ├── stop.py          stop flag, stop file, signal handlers

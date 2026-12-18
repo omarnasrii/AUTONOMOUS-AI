@@ -59,7 +59,7 @@ class CdpBackend:
     name = "cdp"
     capabilities: ClassVar[set[Capability]] = {
         Capability.TEXT, Capability.SCREENSHOT,
-        Capability.POINTER, Capability.KEYBOARD,
+        Capability.POINTER, Capability.KEYBOARD, Capability.GESTURE,
     }
 
     def __init__(self, port: int, capture_dir: str | Path = "."):
@@ -175,6 +175,13 @@ class CdpBackend:
                 page.keyboard.press(action.value or "Enter")
             elif action.kind == "focus":
                 page.bring_to_front()
+            elif action.kind == "drag":
+                if None in (action.x, action.y, action.x2, action.y2):
+                    raise BackendError("drag needs start and end coordinates")
+                page.mouse.move(action.x, action.y)
+                page.mouse.down()
+                page.mouse.move(action.x2, action.y2)
+                page.mouse.up()
             else:
                 raise BackendError(f"CDP cannot do {action.kind!r}")
             page.wait_for_timeout(SETTLE_MS)

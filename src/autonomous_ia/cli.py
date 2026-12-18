@@ -3,6 +3,7 @@ import sys
 
 from . import build_report as _build_report
 from . import control as _control
+from . import mcp_server as _mcp_server
 from . import new_report as _new_report
 from . import planner as _planner
 from . import registry as _registry
@@ -55,3 +56,7 @@ def plan():
 
 def autonomous():
     _call(_registry.main)
+
+
+def mcp():
+    _call(_mcp_server.main)

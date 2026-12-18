@@ -61,7 +61,7 @@ running instance really answers on that port.
 | `autonomous-tp template` | `--app`, `--report`, `--title`, `--force` | title: `TP <app>` |
 | `autonomous-tp run` | `--allow-destructive` | off |
 | `autonomous doctor` | `--plan` | off |
-| `autonomous-plan` | `--goal`, `--app`, `--out`, `--max-turns`, `--allow-destructive` | see [plan](scripts/plan.md) |
+| `autonomous-plan` | `--goal`, `--app`, `--out`, `--max-turns`, `--allow-destructive`, `--dry-run`, `--save-plan`, `--window-only`, `--mask` | see [plan](scripts/plan.md) |
 
 ## Environment variables
 

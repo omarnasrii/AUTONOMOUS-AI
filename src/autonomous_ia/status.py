@@ -133,6 +133,10 @@ def action_phrase(action) -> str:
         return "Waiting a moment"
     if kind == "run":
         return "Running a command"
+    if kind == "drag":
+        return "Dragging across the window"
+    if kind == "verify":
+        return "Checking the expected text"
     return "Working on the next step"
 
 

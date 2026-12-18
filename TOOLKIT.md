@@ -438,7 +438,8 @@ The pointer helpers need `ydotoold` (`systemctl --user is-active ydotool`).
 | `autonomous-run-tp` | Whole pipeline in one step: source, launch, validated capture, PDF/DOCX. |
 | `autonomous` | Unified CLI: `autonomous task`, `autonomous doctor`, `autonomous status`, `autonomous overlay`, `autonomous tools`, and the other tools. |
 | `autonomous-tp` | Plan runner: template, validate, run, author, replay, lint. Writes evidence and a manifest. |
-| `autonomous-plan` | Light model planning loop: observe, command lines, controller. |
+| `autonomous-plan` | Light model planning loop: observe, command lines, controller. Supports `--dry-run`, `--save-plan`, `--window-only`, and `--mask`. |
+| `autonomous-mcp` | MCP stdio server for `observe`, `run_goal`, `status`, `stop`, and `save_plan`. |
 | `autonomous-md2pdf` | Markdown to PDF converter (A4, page numbers). |
 | `autonomous-build-report` | Rebuild a report folder from source. Enforces the storage rules. |
 | `scripts/code2img` | Source file to syntax-highlighted PNG. |

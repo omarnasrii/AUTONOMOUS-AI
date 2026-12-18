@@ -193,7 +193,17 @@ The package exposes its logic as importable functions. The console commands in
         - build_prompt
         - parse_lines
         - parse_line
+        - prepare_image
+        - plan_from_result
+        - save_plan
         - provider_from_env
+        - main
+
+::: autonomous_ia.mcp_server
+    options:
+      members:
+        - handle
+        - serve
         - main
 
 ## Evidence and verification

@@ -21,8 +21,26 @@ REQUIRED = {
     "type": {Capability.KEYBOARD},
     "key": {Capability.KEYBOARD},
     "capture": {Capability.SCREENSHOT},
+    "drag": {Capability.GESTURE},
 }
-CHANGES_STATE = {"click", "type", "key", "focus"}
+CHANGES_STATE = {"click", "type", "key", "focus", "drag"}
+
+
+def expand_actions(actions: list[Action]) -> list[Action]:
+    """Turn a scroll action into PageDown or PageUp key presses."""
+    expanded: list[Action] = []
+    for action in actions:
+        if action.kind != "scroll":
+            expanded.append(action)
+            continue
+        direction = (action.target or "down").casefold()
+        key = "PageUp" if direction == "up" else "PageDown"
+        try:
+            count = max(1, int(action.value or 1))
+        except ValueError:
+            count = 1
+        expanded.extend(Action("key", value=key, app=action.app) for _ in range(count))
+    return expanded
 
 
 @dataclass
@@ -64,6 +82,7 @@ class Controller:
 
     def run(self, actions: list[Action], window: str | None = None) -> RunResult:
         result = RunResult(success=False)
+        actions = expand_actions(actions)
         seen: set[tuple] = set()
         previous = None
         no_progress = 0
@@ -98,15 +117,26 @@ class Controller:
                 return result
             seen.add(key)
             status.update("working", status.action_phrase(action), step=number, total=len(actions))
-            if action.kind in ("open", "run"):
+            if action.kind in ("open", "run", "verify"):
                 started_special = time.monotonic()
                 try:
                     if action.kind == "open":
                         self.session.open_app(action)
-                    else:
+                    elif action.kind == "run":
                         self.session.run_command(action)
+                    else:
+                        use_app = getattr(self.session, "use_app", None)
+                        if use_app is not None and getattr(self.session, "configs", None):
+                            use_app(action.app)
+                        text = self.session.visible_text()
+                        if (action.value or "").casefold() not in text.casefold():
+                            raise ValidationError(f"text not found: {action.value!r}")
                     special_error = None
-                except (BackendError, ValidationError, TimeoutError, OSError) as exc:
+                except StopError as exc:
+                    status.update("waiting", "Stopping as you asked", step=None, total=None)
+                    result.reason = f"stopped: {exc}"
+                    return result
+                except (BackendError, ValidationError, TimeoutError, OSError, RuntimeError) as exc:
                     special_error = str(exc)
                 duration_ms = round((time.monotonic() - started_special) * 1000, 1)
                 if special_error is not None:

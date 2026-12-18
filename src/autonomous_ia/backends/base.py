@@ -19,6 +19,7 @@ class Capability(str, Enum):
     WINDOWS = "windows"
     TEXT = "text"
     NATIVE = "native"
+    GESTURE = "gesture"
 
 
 class BackendError(RuntimeError):
@@ -58,6 +59,8 @@ class Action:
     timeout_s: float = 10.0
     expect: list = field(default_factory=list)
     app: str | None = None
+    x2: int | None = None
+    y2: int | None = None
 
 
 @dataclass

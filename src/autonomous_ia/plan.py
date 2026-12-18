@@ -9,7 +9,10 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-ACTIONS = ("focus", "click", "type", "key", "scroll", "wait", "run", "open", "capture")
+ACTIONS = (
+    "focus", "click", "type", "key", "scroll", "drag", "wait", "run", "open",
+    "verify", "capture",
+)
 ASSERTION_KINDS = (
     "file_valid",
     "min_size",
@@ -144,7 +147,8 @@ def validate_plan(plan: TpPlan) -> None:
             raise ValueError(f"{where}: a title is required")
         if not consigne.steps:
             raise ValueError(f"{where}: at least one step is required")
-        if not consigne.evidence:
+        has_verify = any(step.action == "verify" for step in consigne.steps)
+        if not consigne.evidence and not has_verify:
             raise ValueError(f"{where}: at least one evidence figure is required")
 
         capture_names = set()
@@ -166,8 +170,22 @@ def validate_plan(plan: TpPlan) -> None:
                 has_point = target.get("x") is not None and target.get("y") is not None
                 if not (has_selector or has_point):
                     raise ValueError(f"{where}: click needs target.selector or target.x and target.y")
-            if step.action in ("type", "key") and not (step.value or "").strip():
+            if step.action in ("type", "key", "verify") and not (step.value or "").strip():
                 raise ValueError(f"{where}: {step.action} needs a value")
+            if step.action == "scroll":
+                direction = str((step.target or {}).get("direction") or "").casefold()
+                if direction not in ("up", "down"):
+                    raise ValueError(f"{where}: scroll needs target.direction up or down")
+                count = step.value or "1"
+                if not str(count).isdigit() or int(count) < 1:
+                    raise ValueError(f"{where}: scroll needs a positive count")
+            if step.action == "drag":
+                target = step.target or {}
+                coords = [target.get(key) for key in ("x", "y", "x2", "y2")]
+                if not all(isinstance(value, (int, float)) for value in coords):
+                    raise ValueError(
+                        f"{where}: drag needs target.x, target.y, target.x2, and target.y2"
+                    )
             if step.action != "capture":
                 continue
             name = step.name or ""

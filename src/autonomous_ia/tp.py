@@ -18,7 +18,7 @@ from .backends.base import Action, Backend
 from .backends.cdp import CdpBackend
 from .backends.pixel import PixelBackend
 from .cheatsheet import get_app_config
-from .controller import Budget, Controller
+from .controller import Budget, Controller, expand_actions
 from .errors import ToolError
 from .evidence import read_evidence, write_evidence
 from .lock import desktop_lock
@@ -47,8 +47,17 @@ def plan_actions(plan: TpPlan) -> list[Action]:
                     Action("click", target=target.get("selector"),
                            x=target.get("x"), y=target.get("y"), app=step.app)
                 )
-            elif step.action in ("type", "key"):
+            elif step.action in ("type", "key", "verify"):
                 actions.append(Action(step.action, value=step.value, app=step.app))
+            elif step.action == "scroll":
+                direction = (step.target or {}).get("direction")
+                actions.append(Action("scroll", target=direction, value=step.value, app=step.app))
+            elif step.action == "drag":
+                target = step.target or {}
+                actions.append(
+                    Action("drag", x=target.get("x"), y=target.get("y"),
+                           x2=target.get("x2"), y2=target.get("y2"), app=step.app)
+                )
             elif step.action == "run":
                 actions.append(Action("run", value=step.cmd, timeout_s=float(step.timeout_s)))
             elif step.action == "open":
@@ -118,7 +127,7 @@ def run_plan(plan: TpPlan, out_dir: str = "figures", budget: Budget | None = Non
     configs = all_app_configs(plan)
     first_name = next(iter(configs))
     config = configs[first_name]
-    actions = plan_actions(plan)
+    actions = expand_actions(plan_actions(plan))
     out = Path(out_dir)
     started_at = datetime.now(timezone.utc)
     started = time.monotonic()

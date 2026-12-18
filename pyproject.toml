@@ -52,6 +52,7 @@ autonomous-control = "autonomous_ia.cli:control"
 autonomous-run-tp = "autonomous_ia.cli:run_tp"
 autonomous-tp = "autonomous_ia.cli:tp"
 autonomous-plan = "autonomous_ia.cli:plan"
+autonomous-mcp = "autonomous_ia.cli:mcp"
 autonomous = "autonomous_ia.cli:autonomous"
 
 [project.urls]

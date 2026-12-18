@@ -74,6 +74,19 @@ def test_goto_converges_on_target(monkeypatch):
     assert result == (50, 30)
 
 
+def test_drag_presses_moves_and_releases(monkeypatch):
+    calls = []
+    monkeypatch.setattr(control, "goto", lambda x, y: calls.append(("goto", x, y)))
+    monkeypatch.setattr(control, "move", lambda dx, dy: calls.append(("move", dx, dy)))
+    monkeypatch.setattr(control, "run", lambda cmd, **kw: calls.append(tuple(cmd)))
+    monkeypatch.setattr(control.time, "sleep", lambda *_: None)
+    control.drag(10, 20, 50, 60)
+    assert calls[0] == ("goto", 10, 20)
+    assert calls[1] == ("ydotool", "click", "0x40")
+    assert calls[2] == ("move", 40, 40)
+    assert calls[3] == ("ydotool", "click", "0x80")
+
+
 def test_main_requires_two_args(monkeypatch):
     try:
         control.main(["10"])

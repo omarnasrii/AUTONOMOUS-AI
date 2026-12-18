@@ -60,6 +60,35 @@ def test_capture_active_writes_the_file_and_reports_failure(tmp_path, monkeypatc
         capture_active(str(tmp_path / "bad.png"))
 
 
+def test_pixel_backend_drag_uses_control_drag(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(pixel, "_ydotool_active", lambda: True)
+    monkeypatch.setattr(pixel.control, "drag", lambda *coords: calls.append(coords))
+    monkeypatch.setattr(
+        pixel, "capture_active", lambda path: Path(path).write_bytes(b"not-an-image")
+    )
+    backend = PixelBackend("konsole", capture_dir=tmp_path)
+    backend.focus = lambda: None
+    result = backend.act(Action("drag", x=1, y=2, x2=3, y2=4))
+    assert result.ok is True
+    assert calls == [(1, 2, 3, 4)]
+    with pytest.raises(BackendError, match="drag needs"):
+        backend.act(Action("drag", x=1, y=2))
+
+
+def test_press_key_supports_page_keys(monkeypatch):
+    calls = []
+    monkeypatch.setattr(pixel.shutil, "which", lambda name: "/usr/bin/ydotool")
+    monkeypatch.setattr(
+        pixel, "subprocess_run",
+        lambda argv, **kwargs: calls.append(argv) or _ok(),
+    )
+    press_key("PageDown")
+    assert "109:1" in calls[0]
+    press_key("PageUp")
+    assert "104:1" in calls[1]
+
+
 def test_type_text_and_press_key(monkeypatch):
     calls = []
     monkeypatch.setattr(pixel.shutil, "which", lambda name: None)

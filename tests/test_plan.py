@@ -94,6 +94,52 @@ def test_plan_roi_ocr_needs_a_roi():
         plan.parse_plan(data)
 
 
+def test_scroll_drag_and_verify_steps_validate():
+    data = _valid_plan()
+    steps = data["consignes"][0]["steps"]
+    steps.insert(1, {"action": "scroll", "target": {"direction": "down"}, "value": "2"})
+    steps.insert(2, {"action": "drag", "target": {"x": 1, "y": 2, "x2": 3, "y2": 4}})
+    steps.insert(3, {"action": "verify", "value": "VLAN0010"})
+    parsed = plan.parse_plan(data)
+    assert [step.action for step in parsed.consignes[0].steps] == [
+        "focus", "scroll", "drag", "verify", "run", "capture"
+    ]
+
+
+def test_scroll_needs_a_direction_and_a_count():
+    data = _valid_plan()
+    data["consignes"][0]["steps"].insert(0, {"action": "scroll", "target": {"direction": "sideways"}})
+    with pytest.raises(ValueError, match="scroll needs target.direction"):
+        plan.parse_plan(data)
+    data = _valid_plan()
+    data["consignes"][0]["steps"].insert(0, {"action": "scroll", "target": {"direction": "down"}, "value": "none"})
+    with pytest.raises(ValueError, match="positive count"):
+        plan.parse_plan(data)
+
+
+def test_drag_needs_four_coordinates():
+    data = _valid_plan()
+    data["consignes"][0]["steps"].insert(0, {"action": "drag", "target": {"x": 1, "y": 2}})
+    with pytest.raises(ValueError, match="drag needs target.x"):
+        plan.parse_plan(data)
+
+
+def test_a_verify_step_can_replace_evidence():
+    data = _valid_plan()
+    consigne = data["consignes"][0]
+    consigne["steps"] = [{"action": "verify", "value": "VLAN0010"}]
+    consigne["evidence"] = []
+    parsed = plan.parse_plan(data)
+    assert parsed.consignes[0].steps[0].action == "verify"
+
+
+def test_verify_needs_a_value():
+    data = _valid_plan()
+    data["consignes"][0]["steps"].insert(0, {"action": "verify", "value": ""})
+    with pytest.raises(ValueError, match="verify needs a value"):
+        plan.parse_plan(data)
+
+
 def test_wrong_version_fails(tmp_path):
     data = _valid_plan()
     data["version"] = 2
