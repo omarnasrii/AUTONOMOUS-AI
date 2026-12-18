@@ -25,6 +25,7 @@ from .base import (
 )
 
 SETTLE_MS = 200
+CONNECT_TIMEOUT_MS = 60000
 SNAPSHOT_SCRIPT = """() => {
   if (!document.body) return '';
   const parts = [document.body.innerText || ''];
@@ -82,7 +83,7 @@ class CdpBackend:
 
         self._playwright = sync_playwright().start()
         self._browser = self._playwright.chromium.connect_over_cdp(
-            f"http://127.0.0.1:{self.port}"
+            f"http://127.0.0.1:{self.port}", timeout=CONNECT_TIMEOUT_MS
         )
         return _first_page(self._browser)
 

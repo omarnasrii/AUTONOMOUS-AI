@@ -32,6 +32,33 @@ def test_real_gui_task_succeeds(name, tmp_path):
     assert result["success_rate"] == 1.0, result["details"]
 
 
+def test_cdp_page_ready_checks_the_target_list(monkeypatch):
+    class Response:
+        def __init__(self, data):
+            self.data = data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(self.data).encode()
+
+    monkeypatch.setattr(
+        gui_tasks, "urlopen",
+        lambda url, timeout=1: Response([{"type": "background"}]),
+    )
+    assert gui_tasks._cdp_page_ready(9222) is False
+    monkeypatch.setattr(
+        gui_tasks, "urlopen",
+        lambda url, timeout=1: Response([{"type": "page"}]),
+    )
+    assert gui_tasks._cdp_page_ready(9222) is True
+    assert gui_tasks._cdp_page_ready(0) is False
+
+
 def test_mysql_task_is_skipped_without_opt_in(monkeypatch):
     monkeypatch.delenv("AUTONOMOUS_IA_BENCH_REAL", raising=False)
     available, reason = gui_tasks.mysql_available()

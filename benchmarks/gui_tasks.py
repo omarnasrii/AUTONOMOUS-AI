@@ -64,6 +64,20 @@ def _cdp_ready(port: int) -> bool:
         return False
 
 
+def _cdp_page_ready(port: int) -> bool:
+    if not 0 < port < 65536:
+        return False
+    try:
+        with urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1) as response:
+            targets = json.load(response)
+    except Exception:
+        return False
+    return any(
+        isinstance(target, dict) and target.get("type") == "page"
+        for target in targets
+    )
+
+
 def chromium_path() -> Path | None:
     candidates = sorted(
         Path.home().glob(".cache/ms-playwright/chromium-*/chrome-linux*/chrome")
@@ -105,7 +119,9 @@ def run_chromium_cdp(work_dir: Path) -> dict:
         proc = Popen(
             [
                 str(chrome), "--headless=new", "--no-sandbox", "--disable-gpu",
-                "--disable-dev-shm-usage",
+                "--disable-dev-shm-usage", "--no-first-run",
+                "--no-default-browser-check", "--disable-extensions",
+                "--disable-background-networking",
                 f"--remote-debugging-port={port}",
                 f"--user-data-dir={work_dir / 'profile'}", url,
             ],
@@ -113,11 +129,13 @@ def run_chromium_cdp(work_dir: Path) -> dict:
             start_new_session=True,
         )
     try:
-        if not _wait_for(lambda: _cdp_ready(port), timeout_s=45):
+        if not _wait_for(lambda: _cdp_ready(port), timeout_s=60):
             tail = log_path.read_text(encoding="utf-8", errors="ignore").strip()[-300:]
             raise RuntimeError(
                 f"Chromium CDP did not open (exit={proc.poll()}): {tail}"
             )
+        if not _wait_for(lambda: _cdp_page_ready(port), timeout_s=30):
+            raise RuntimeError("Chromium CDP has no page target")
 
         from autonomous_ia.backends.base import Action
         from autonomous_ia.backends.cdp import CdpBackend
