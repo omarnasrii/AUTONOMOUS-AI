@@ -215,6 +215,7 @@ def run_gtk_atspi(work_dir: Path) -> dict:
         after = atspi_backend.observe()
         if "RESULT OK" not in after.text:
             raise RuntimeError(f"label did not change: {after.text!r}")
+        time.sleep(0.5)
 
         pixel_backend = PixelBackend(
             "tp-smoke-app", capture_dir=work_dir, app_name="tp-smoke-app"
