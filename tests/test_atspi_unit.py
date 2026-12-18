@@ -87,6 +87,18 @@ class FakeState:
         return self.focused
 
 
+_NODE_FLAGS = (
+    "extents_fail",
+    "role_fail",
+    "child_count_fail",
+    "index_fail",
+    "state_fail",
+    "set_fails",
+    "insert_fails",
+    "ignore_insert",
+)
+
+
 class FakeNode:
     def __init__(
         self,
@@ -98,14 +110,7 @@ class FakeNode:
         text=None,
         editable=False,
         focused=False,
-        extents_fail=False,
-        role_fail=False,
-        child_count_fail=False,
-        index_fail=False,
-        state_fail=False,
-        set_fails=False,
-        insert_fails=False,
-        ignore_insert=False,
+        **flags,
     ):
         self.name = name
         self._role = role
@@ -115,14 +120,10 @@ class FakeNode:
         self.text = text
         self.editable = editable
         self.focused = focused
-        self.extents_fail = extents_fail
-        self.role_fail = role_fail
-        self.child_count_fail = child_count_fail
-        self.index_fail = index_fail
-        self.state_fail = state_fail
-        self.set_fails = set_fails
-        self.insert_fails = insert_fails
-        self.ignore_insert = ignore_insert
+        for flag in _NODE_FLAGS:
+            setattr(self, flag, flags.pop(flag, False))
+        if flags:
+            raise TypeError(f"unknown FakeNode flags: {sorted(flags)}")
         self.text_value = None
         self.focus_calls = 0
 

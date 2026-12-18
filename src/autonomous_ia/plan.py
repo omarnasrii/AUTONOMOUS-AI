@@ -126,6 +126,109 @@ class TpPlan:
         return data
 
 
+def _validate_click(where: str, step: Step) -> None:
+    target = step.target or {}
+    has_selector = bool(str(target.get("selector") or "").strip())
+    has_point = target.get("x") is not None and target.get("y") is not None
+    if not (has_selector or has_point):
+        raise ValueError(f"{where}: click needs target.selector or target.x and target.y")
+
+
+def _validate_scroll(where: str, step: Step) -> None:
+    direction = str((step.target or {}).get("direction") or "").casefold()
+    if direction not in ("up", "down"):
+        raise ValueError(f"{where}: scroll needs target.direction up or down")
+    count = step.value or "1"
+    if not str(count).isdigit() or int(count) < 1:
+        raise ValueError(f"{where}: scroll needs a positive count")
+
+
+def _validate_drag(where: str, step: Step) -> None:
+    target = step.target or {}
+    coords = [target.get(key) for key in ("x", "y", "x2", "y2")]
+    if not all(isinstance(value, (int, float)) for value in coords):
+        raise ValueError(
+            f"{where}: drag needs target.x, target.y, target.x2, and target.y2"
+        )
+
+
+def _validate_assertion(where: str, assertion: Assertion) -> None:
+    if assertion.kind not in ASSERTION_KINDS:
+        raise ValueError(
+            f"{where}: unknown assertion {assertion.kind!r}. "
+            f"Use one of: {', '.join(ASSERTION_KINDS)}"
+        )
+    if assertion.kind in ("text_present", "window_title") and not assertion.value:
+        raise ValueError(f"{where}: assertion {assertion.kind!r} needs a value")
+    if assertion.kind != "roi_ocr":
+        return
+    roi = assertion.value.get("roi") if isinstance(assertion.value, dict) else None
+    if not (
+        isinstance(roi, list)
+        and len(roi) == 4
+        and all(isinstance(item, (int, float)) for item in roi)
+    ):
+        raise ValueError(
+            f"{where}: assertion 'roi_ocr' needs value.roi with four numbers"
+        )
+
+
+def _validate_capture(where: str, step: Step, capture_names: set[str]) -> None:
+    name = step.name or ""
+    if not name or set(name) - CAPTURE_NAME_CHARS:
+        raise ValueError(f"{where}: capture needs a simple name, got {name!r}")
+    if name in capture_names:
+        raise ValueError(f"{where}: duplicate capture name {name!r}")
+    if not step.expect:
+        raise ValueError(f"{where}: capture {name!r} needs at least one expect")
+    capture_names.add(name)
+    for assertion in step.expect:
+        _validate_assertion(where, assertion)
+
+
+def _validate_step(where: str, step: Step, capture_names: set[str]) -> None:
+    if step.action not in ACTIONS:
+        raise ValueError(
+            f"{where}: unknown action {step.action!r}. "
+            f"Use one of: {', '.join(ACTIONS)}"
+        )
+    if step.action == "run" and not (step.cmd or "").strip():
+        raise ValueError(f"{where}: run needs a cmd")
+    if step.action == "open" and not (step.app or "").strip():
+        raise ValueError(f"{where}: open needs an app")
+    if step.action == "focus" and not str((step.target or {}).get("window") or "").strip():
+        raise ValueError(f"{where}: focus needs target.window")
+    if step.action == "click":
+        _validate_click(where, step)
+    if step.action in ("type", "key", "verify") and not (step.value or "").strip():
+        raise ValueError(f"{where}: {step.action} needs a value")
+    if step.action == "scroll":
+        _validate_scroll(where, step)
+    if step.action == "drag":
+        _validate_drag(where, step)
+    if step.action == "capture":
+        _validate_capture(where, step, capture_names)
+
+
+def _validate_consigne(consigne: Consigne) -> None:
+    where = f"consigne {consigne.id or '?'}"
+    if not consigne.title.strip():
+        raise ValueError(f"{where}: a title is required")
+    if not consigne.steps:
+        raise ValueError(f"{where}: at least one step is required")
+    has_verify = any(step.action == "verify" for step in consigne.steps)
+    if not consigne.evidence and not has_verify:
+        raise ValueError(f"{where}: at least one evidence figure is required")
+    capture_names: set[str] = set()
+    for step in consigne.steps:
+        _validate_step(where, step, capture_names)
+    for figure in consigne.evidence:
+        if figure not in capture_names:
+            raise ValueError(
+                f"{where}: evidence {figure!r} has no capture step in this consigne"
+            )
+
+
 def validate_plan(plan: TpPlan) -> None:
     """Raise ValueError with the first problem. A plan is small, so fail fast."""
     if plan.version != 1:
@@ -143,87 +246,7 @@ def validate_plan(plan: TpPlan) -> None:
         if consigne.id in seen_ids:
             raise ValueError(f"{where}: duplicate id")
         seen_ids.add(consigne.id)
-        if not consigne.title.strip():
-            raise ValueError(f"{where}: a title is required")
-        if not consigne.steps:
-            raise ValueError(f"{where}: at least one step is required")
-        has_verify = any(step.action == "verify" for step in consigne.steps)
-        if not consigne.evidence and not has_verify:
-            raise ValueError(f"{where}: at least one evidence figure is required")
-
-        capture_names = set()
-        for step in consigne.steps:
-            if step.action not in ACTIONS:
-                raise ValueError(
-                    f"{where}: unknown action {step.action!r}. "
-                    f"Use one of: {', '.join(ACTIONS)}"
-                )
-            if step.action == "run" and not (step.cmd or "").strip():
-                raise ValueError(f"{where}: run needs a cmd")
-            if step.action == "open" and not (step.app or "").strip():
-                raise ValueError(f"{where}: open needs an app")
-            if step.action == "focus" and not str((step.target or {}).get("window") or "").strip():
-                raise ValueError(f"{where}: focus needs target.window")
-            if step.action == "click":
-                target = step.target or {}
-                has_selector = bool(str(target.get("selector") or "").strip())
-                has_point = target.get("x") is not None and target.get("y") is not None
-                if not (has_selector or has_point):
-                    raise ValueError(f"{where}: click needs target.selector or target.x and target.y")
-            if step.action in ("type", "key", "verify") and not (step.value or "").strip():
-                raise ValueError(f"{where}: {step.action} needs a value")
-            if step.action == "scroll":
-                direction = str((step.target or {}).get("direction") or "").casefold()
-                if direction not in ("up", "down"):
-                    raise ValueError(f"{where}: scroll needs target.direction up or down")
-                count = step.value or "1"
-                if not str(count).isdigit() or int(count) < 1:
-                    raise ValueError(f"{where}: scroll needs a positive count")
-            if step.action == "drag":
-                target = step.target or {}
-                coords = [target.get(key) for key in ("x", "y", "x2", "y2")]
-                if not all(isinstance(value, (int, float)) for value in coords):
-                    raise ValueError(
-                        f"{where}: drag needs target.x, target.y, target.x2, and target.y2"
-                    )
-            if step.action != "capture":
-                continue
-            name = step.name or ""
-            if not name or set(name) - CAPTURE_NAME_CHARS:
-                raise ValueError(
-                    f"{where}: capture needs a simple name, got {name!r}"
-                )
-            if name in capture_names:
-                raise ValueError(f"{where}: duplicate capture name {name!r}")
-            if not step.expect:
-                raise ValueError(f"{where}: capture {name!r} needs at least one expect")
-            capture_names.add(name)
-            for assertion in step.expect:
-                if assertion.kind not in ASSERTION_KINDS:
-                    raise ValueError(
-                        f"{where}: unknown assertion {assertion.kind!r}. "
-                        f"Use one of: {', '.join(ASSERTION_KINDS)}"
-                    )
-                if assertion.kind in ("text_present", "window_title") and not assertion.value:
-                    raise ValueError(
-                        f"{where}: assertion {assertion.kind!r} needs a value"
-                    )
-                if assertion.kind == "roi_ocr":
-                    roi = assertion.value.get("roi") if isinstance(assertion.value, dict) else None
-                    if not (
-                        isinstance(roi, list)
-                        and len(roi) == 4
-                        and all(isinstance(item, (int, float)) for item in roi)
-                    ):
-                        raise ValueError(
-                            f"{where}: assertion 'roi_ocr' needs value.roi with four numbers"
-                        )
-
-        for figure in consigne.evidence:
-            if figure not in capture_names:
-                raise ValueError(
-                    f"{where}: evidence {figure!r} has no capture step in this consigne"
-                )
+        _validate_consigne(consigne)
 
 
 def plan_hints(plan: TpPlan) -> list[str]:
