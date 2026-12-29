@@ -20,7 +20,7 @@ from .safety import (
 )
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "desktop-mcp", "version": "0.1.0"}
+SERVER_INFO = {"name": "desktop-mcp", "version": "0.2.0"}
 
 TOOLS: list[dict[str, Any]] = [
     {

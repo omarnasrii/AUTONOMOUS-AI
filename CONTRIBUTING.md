@@ -26,7 +26,8 @@ Every push and pull request runs these jobs:
 ## Rules
 
 1. Unit tests stay offline. Do not inject real input. Monkeypatch system calls.
-2. The stop check and the lock stay in the path of every desktop call.
+2. The stop check stays in the path of every tool call. Every input action
+   holds the desktop lock.
 3. Do not put secrets in code, tests, or git history.
 4. Pin exact versions for dependencies.
 5. Do not commit `input/`, `tps/`, `output/`, or `figures/`.

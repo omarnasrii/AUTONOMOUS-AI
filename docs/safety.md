@@ -10,8 +10,10 @@ SIGINT.
 
 ## Lock
 
-One run holds `/tmp/desktop-mcp.lock`. A second run fails with a clear error.
-Set `DESKTOP_MCP_LOCK_FILE` to change the path.
+Each input action takes `/tmp/desktop-mcp.lock` for the duration of the
+action. A concurrent input action from another client fails with a clear
+error. Screenshots, `wait`, and `windows list` take no lock. Set
+`DESKTOP_MCP_LOCK_FILE` to change the path.
 
 ## Loop guard
 
@@ -24,14 +26,23 @@ On stop and on error, the server releases held keys and buttons.
 
 ## Permission
 
-Set the OpenCode permission action `desktop_mcp_*` with resource `*` to `ask` until you decide
-otherwise. The server cannot classify a raw click as destructive.
+Set the OpenCode permission action `desktop_mcp_*` with resource `*` to `ask`
+until you decide otherwise. The server cannot classify a raw click as
+destructive.
+
+## Typed text and clipboard
+
+`type` with `text` copies the text to the system clipboard and sends
+`Shift+Insert`. It replaces the clipboard content. If `wl-paste` returns data,
+the server tries to restore it, but a newline or non-text clipboard can lose
+data.
 
 ## Log
 
 The server writes one JSON line per call to
 `~/.local/state/desktop-mcp/calls.jsonl`: time, tool, arguments, duration, and
-result.
+result. The arguments include typed text and launch commands. Do not type
+secrets.
 
 ## Limits
 

@@ -18,7 +18,8 @@ Use the `desktop_mcp` MCP tools: `screenshot`, `click`, `type`, `scroll`,
    approach. Do not repeat the action.
 
 The stop file `/tmp/autonomous-ia.stop` stops the next call. Set
-`AUTONOMOUS_IA_STOP_FILE` to change the path.
+`AUTONOMOUS_IA_STOP_FILE` to change the path. Each call is logged with its
+arguments, including typed text. Do not type secrets.
 
 ## Model requirement
 
@@ -30,6 +31,7 @@ The model must accept images. OpenCode shows each MCP image to the model.
   script.
 - `autonomous-build-report [dir]` builds PDF and DOCX into `output/`.
   Keep `rapport.md`, `capture.sh`, and `figures/` in the report folder.
+- Link figures with `![alt](figures/name.png)`.
 - Put input files in `input/`. Do not modify them.
 
 ## Code rules
