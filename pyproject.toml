@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autonomous-ia"
-version = "0.1.0"
-description = "Automation toolkit for school TPs on Wayland (KDE): reports, screenshots, GUI automation"
+version = "0.2.0"
+description = "MCP desktop tools for KDE Wayland and a Markdown report builder"
 readme = "README.md"
 license = "MIT"
 authors = [{name = "DivineSword", email = "playandsleep9@gmail.com"}]
@@ -14,9 +14,7 @@ dependencies = [
     "markdown==3.11",
     "weasyprint==70.0",
     "pillow==13.0.0",
-    "playwright==1.65.2",
     "pyyaml==6.0.3",
-    "python-slugify==9.2.0",
 ]
 
 [project.optional-dependencies]
@@ -27,33 +25,19 @@ dev = [
     "coverage==7.18.0",
     "mkdocs==1.6.1",
     "mkdocs-material==9.8.2",
-    "mkdocstrings[python]==1.0.8",
-    "zensical==0.1.4",
+    "numpy==2.5.5",
 ]
-auto = ["dogtail>=2.0"]
-capture = [
-    "scikit-image>=0.22",
-]
-input = [
-    "docling>=2.0",
-]
-full = [
-    "scikit-image>=0.22",
-    "docling>=2.0",
-    "dogtail>=2.0",
+desktop = [
+    "dbus-python==1.5.1",
+    "PyGObject==3.58.1",
+    "numpy==2.5.5",
 ]
 
 [project.scripts]
 autonomous-new-report = "autonomous_ia.cli:new_report"
-autonomous-shot = "autonomous_ia.cli:shot"
 autonomous-md2pdf = "autonomous_ia.cli:md2pdf"
 autonomous-build-report = "autonomous_ia.cli:build_report"
-autonomous-control = "autonomous_ia.cli:control"
-autonomous-run-tp = "autonomous_ia.cli:run_tp"
-autonomous-tp = "autonomous_ia.cli:tp"
-autonomous-plan = "autonomous_ia.cli:plan"
-autonomous-mcp = "autonomous_ia.cli:mcp"
-autonomous = "autonomous_ia.cli:autonomous"
+desktop-mcp = "desktop_mcp.server:main"
 
 [project.urls]
 Homepage = "https://github.com/omarnasrii/AUTONOMOUS-AI"
@@ -69,7 +53,7 @@ pythonpath = ["src"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src/autonomous_ia"]
+files = ["src/autonomous_ia", "src/desktop_mcp"]
 ignore_missing_imports = true
 check_untyped_defs = true
 
@@ -80,4 +64,4 @@ ignore = ["BLE001", "SIM115"]
 source = ["autonomous_ia"]
 
 [tool.setuptools.package-data]
-autonomous_ia = ["templates/*.md", "templates/*.png", "*.qml"]
+autonomous_ia = ["templates/*.md", "templates/*.png"]

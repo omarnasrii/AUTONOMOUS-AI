@@ -21,14 +21,7 @@ CAPTURE = """#!/usr/bin/env bash
 # Usage: ./capture.sh
 set -euo pipefail
 
-# Example figure captures (uncomment and edit as needed):
-# autonomous-shot figure1
-# autonomous-shot --full figure2
-# autonomous-shot --auto konsole figure3
-# autonomous-shot --auto mysql-workbench figure4 --validate --cdp-port 9222
-# autonomous-shot --auto packet-tracer figure5 --validate --cdp-port 9223
-
-echo "Edit this file to add your figure captures, then run it."
+echo "Add the commands that create figures/ here, then run this file."
 """
 
 

@@ -2,6 +2,9 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.coverage
+.ruff_cache/
+.mypy_cache/
 .venv/
 venv/
 
@@ -22,12 +25,7 @@ tps/*
 
 .DS_Store
 
-.local-cheatsheet.md
 src/autonomous_ia/templates/logo-ensam.png
-scripts/generate_topology*.py
-scripts/run_tp_entreprise.sh
-.playwright-cli/
-.playwright/
 
 node_modules/
 package.json

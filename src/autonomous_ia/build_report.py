@@ -28,7 +28,6 @@ from datetime import datetime
 from pathlib import Path
 from subprocess import DEVNULL
 
-from . import status
 from .process import run
 from .report import convert, logo_path
 
@@ -58,7 +57,6 @@ def dedupe(figures, rapport_md=None):
                     content = content.replace(old_ref, new_ref)
                     changed = True
             path.unlink()
-            path.with_suffix(".evidence.json").unlink(missing_ok=True)
             removed.append((path.name, kept))
         else:
             seen[digest] = path.name
@@ -84,48 +82,6 @@ def recompress(figures):
     return pngs
 
 
-def _referenced_figures(rapport_md: Path) -> list[str]:
-    """Return the unique figure names that the report source links to."""
-    if not rapport_md.is_file():
-        return []
-    names = []
-    text = rapport_md.read_text(encoding="utf-8")
-    for match in re.finditer(r"(?:\./)?figures/([A-Za-z0-9._-]+)\.png", text):
-        name = match.group(1)
-        if name not in names:
-            names.append(name)
-    return names
-
-
-def _evidence_problems(directory: Path, figures: Path) -> list[str]:
-    """Gate the evidence records. Use evidence.jsonl, else the per-figure sidecars."""
-    from .evidence import gate_all, read_evidence
-
-    evidence_file = directory / "evidence.jsonl"
-    records = []
-    if evidence_file.is_file():
-        records.extend(read_evidence(evidence_file))
-    elif figures.is_dir():
-        for sidecar in sorted(figures.glob("*.evidence.json")):
-            records.extend(read_evidence(sidecar))
-    problems = gate_all(records)
-    from .verifier import sha256
-
-    for name in _referenced_figures(directory / "rapport.md"):
-        matches = [record for record in records if record.figure == name]
-        if not matches:
-            problems.append(f"{name}: no evidence record for this figure")
-            continue
-        image = figures / f"{name}.png"
-        if not image.is_file():
-            problems.append(f"{name}: figure file is missing")
-            continue
-        digest = sha256(image)
-        if not any(record.sha256 == digest for record in matches):
-            problems.append(f"{name}: figure hash does not match the evidence record")
-    return problems
-
-
 def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=None, name=None):
     directory = Path(directory).resolve()
     source = directory / "rapport.md"
@@ -134,22 +90,6 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
     figures = directory / "figures"
     capture = directory / "capture.sh"
     pngs = []
-    if not dry_run:
-        status.ensure_overlay()
-        status.finish_on_exit("The build stopped before it finished")
-        status.update("working", "Building the PDF and Word files")
-
-    from .report_lint import check, lint_file
-
-    lint_mode = check()
-    if lint_mode != "off":
-        problems = lint_file(source)
-        if problems:
-            report = "report lint:\n  " + "\n  ".join(problems)
-            if lint_mode == "strict":
-                sys.exit(f"build-report: {report}")
-            print(f"warning: {report}", file=sys.stderr)
-
     if output_dir is None:
         output_dir = Path.cwd() / "output"
     else:
@@ -195,11 +135,6 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         for dupe_name, kept in removed:
             say(f"  removed {dupe_name} (duplicate of {kept})")
         say("  none" if not removed else f"  {len(removed)} removed")
-
-    if not dry_run:
-        problems = _evidence_problems(directory, figures)
-        if problems:
-            sys.exit("build-report: evidence rejected:\n  " + "\n  ".join(problems))
 
     say("[3/4] recompress")
     if dry_run:
@@ -252,8 +187,6 @@ def build(directory=".", dry_run=False, verbose=False, quiet=False, output_dir=N
         docx_src.unlink(missing_ok=True)
         pdf_src.unlink(missing_ok=True)
 
-    if not dry_run:
-        status.update("done", "Finished — your report is ready", step=None, total=None)
     outputs = [docx_dst, pdf_dst, *pngs]
     say(f"\nbuilt in {directory}")
     say(f"outputs copied to {output_dir}")

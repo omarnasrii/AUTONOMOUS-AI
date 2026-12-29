@@ -3,13 +3,13 @@ set -euo pipefail
 
 if command -v dnf >/dev/null; then
     PKG="dnf install -y"
-    DEPS="ydotool flameshot spectacle pandoc ImageMagick okular python3-pillow python3-markdown"
+    DEPS="spectacle wl-clipboard pandoc ImageMagick python3-pillow python3-markdown dbus-python python3-gobject"
 elif command -v apt >/dev/null; then
     PKG="apt install -y"
-    DEPS="ydotool flameshot spectacle pandoc imagemagick okular python3-pil python3-markdown"
+    DEPS="spectacle wl-clipboard pandoc imagemagick python3-pil python3-markdown python3-dbus python3-gi"
 elif command -v pacman >/dev/null; then
     PKG="pacman -S --noconfirm"
-    DEPS="ydotool flameshot spectacle pandoc imagemagick okular python-pillow python-markdown"
+    DEPS="spectacle wl-clipboard pandoc imagemagick python-pillow python-markdown python-dbus python-gobject"
 else
     echo "Unsupported distro. Install deps manually." >&2
     exit 1
@@ -18,18 +18,11 @@ fi
 echo "Installing system dependencies..."
 sudo $PKG $DEPS
 
-echo "Enabling ydotool user service..."
-systemctl --user enable --now ydotool
-
-echo "Setting QT accessibility..."
-mkdir -p ~/.config/environment.d
-echo 'QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1' > ~/.config/environment.d/a11y.conf
-
 echo "Installing Python package..."
 if command -v pipx >/dev/null; then
     pipx install .
 else
-    pip install --user -e .
+    pip install --user -e ".[desktop]"
 fi
 
 echo "Done. Restart shell or run: source ~/.bashrc"

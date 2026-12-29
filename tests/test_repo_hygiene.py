@@ -12,7 +12,10 @@ def _tracked_files():
         ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=False
     )
     if result.returncode == 0:
-        return [ROOT / name for name in result.stdout.splitlines() if name]
+        return [
+            ROOT / name for name in result.stdout.splitlines()
+            if name and (ROOT / name).is_file()
+        ]
     return [path for folder in ("src", "tests", "benchmarks") for path in (ROOT / folder).rglob("*") if path.is_file()]
 
 

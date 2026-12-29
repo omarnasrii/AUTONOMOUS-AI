@@ -5,15 +5,8 @@ from autonomous_ia.errors import ToolError
 
 WRAPPERS = {
     "new_report": "_new_report",
-    "shot": "_screenshot",
     "md2pdf": "_report",
     "build_report": "_build_report",
-    "control": "_control",
-    "run_tp": "_run_tp",
-    "tp": "_tp",
-    "plan": "_planner",
-    "autonomous": "_registry",
-    "mcp": "_mcp_server",
 }
 
 
