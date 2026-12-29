@@ -25,6 +25,12 @@ issue for a vulnerability. Expect a reply within 7 days.
   `~/.local/state/desktop-mcp/calls.jsonl`. The log includes call arguments,
   including typed text. Do not type secrets.
 
+## Accepted vulnerability risk
+
+`pillow==13.0.0` has CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) in `ImageMath`
+division and modulo. No fixed release exists yet. The CI audit ignores this
+ID. Remove the ignore when a fixed Pillow release is available.
+
 ## Limits
 
 - The server cannot classify a raw click as destructive.

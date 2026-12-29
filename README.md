@@ -13,7 +13,7 @@ The project has two parts:
 
 ## Install
 
-Python 3.10 or newer.
+Python 3.12 or newer.
 
 ```bash
 pip install -e ".[desktop]"        # desktop tools

@@ -18,7 +18,8 @@ Every push and pull request runs these jobs:
 | --- | --- |
 | `test` | tests with the coverage floor, `mypy`, `ruff`, `mkdocs build --strict` |
 | `build` | `python -m build` |
-| `docs` | `mkdocs build --strict` and GitHub Pages deploy |
+| `docs` | `mkdocs build --strict` |
+| `deploy` | GitHub Pages deploy from `main` only |
 | `gitleaks` | secrets in git history |
 | `audit` | `pip-audit --strict` |
 | `workflows` | `actionlint` |

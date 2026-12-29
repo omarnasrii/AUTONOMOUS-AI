@@ -9,7 +9,7 @@ description = "MCP desktop tools for KDE Wayland and a Markdown report builder"
 readme = "README.md"
 license = "MIT"
 authors = [{name = "DivineSword", email = "playandsleep9@gmail.com"}]
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "markdown==3.11",
     "weasyprint==70.0",
@@ -52,7 +52,7 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 files = ["src/autonomous_ia", "src/desktop_mcp"]
 ignore_missing_imports = true
 check_untyped_defs = true
