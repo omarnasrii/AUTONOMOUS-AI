@@ -11,11 +11,6 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-import dbus
-import dbus.service
-from dbus.mainloop.glib import DBusGMainLoop
-from gi.repository import GLib
-
 KWIN_BUS = "org.kde.KWin"
 KWIN_SCRIPT_PATH = "/Scripting"
 KWIN_SCRIPT_IFACE = "org.kde.kwin.Scripting"
@@ -54,6 +49,11 @@ class WindowError(RuntimeError):
 
 
 def _run_kwin_query(script_body: str, timeout_s: float = 5.0) -> str:
+    import dbus
+    import dbus.service
+    from dbus.mainloop.glib import DBusGMainLoop
+    from gi.repository import GLib
+
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     unique_name = bus.get_unique_name()
