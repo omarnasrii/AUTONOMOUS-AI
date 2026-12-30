@@ -107,3 +107,57 @@ def test_convert_typst_needs_the_binary(tmp_path, monkeypatch):
         assert "typst" in str(exc)
     else:
         raise AssertionError("expected SystemExit")
+
+
+def test_build_html_broken_front_matter(tmp_path):
+    src = tmp_path / "bad.md"
+    src.write_text("---\ntitle: [unclosed\n---\n\nText\n", encoding="utf-8")
+    html = report.build_html(str(src))
+    assert "<h1 class='doctitle'>" not in html
+
+
+def test_build_html_adds_logo_when_file_exists(tmp_path, monkeypatch):
+    logo = tmp_path / "logo.png"
+    logo.write_bytes(b"png")
+    monkeypatch.setattr(report, "logo_path", lambda: logo)
+    html = report.build_html(str(_write_source(tmp_path)))
+    assert "class='doc-logo'" in html
+
+
+def test_anonymous_pdf_without_pydyf(monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "pydyf", None)
+    with report.anonymous_pdf():
+        pass
+
+
+def test_convert_uses_wkhtmltopdf_without_weasyprint(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+
+    src = _write_source(tmp_path)
+    out = tmp_path / "o.pdf"
+    monkeypatch.setitem(sys.modules, "weasyprint", None)
+    monkeypatch.setattr(
+        report, "run", lambda cmd, **kw: Path(cmd[-1]).write_bytes(b"pdf")
+    )
+    assert report.convert(str(src), str(out)) == "wkhtmltopdf"
+    assert out.is_file()
+
+
+def test_main_typst_flag_and_usage(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    calls = []
+    monkeypatch.setattr(
+        report, "convert",
+        lambda src, out, engine=None: calls.append((src, out, engine)) or "typst",
+    )
+    src = tmp_path / "a.md"
+    src.write_text("# x\n", encoding="utf-8")
+    out = tmp_path / "a.pdf"
+    report.main(["--typst", str(src), str(out)])
+    assert calls == [(str(src), str(out), "typst")]
+    with pytest.raises(SystemExit, match="usage"):
+        report.main([])
